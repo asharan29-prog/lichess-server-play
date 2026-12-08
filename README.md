@@ -6,6 +6,8 @@ The board, clocks, chat and game controls run on this page; moves are sent strai
 **Live page:** https://asharan29-prog.github.io/lichess-server-play/
 
 ## Features
+- **No account needed:** play Stockfish (levels 1–8, runs in your browser), solve endless Lichess puzzles, watch Lichess TV live
+- **With a Lichess login:** play real people (rated/casual), challenges, ongoing games
 - One-click "Log in with Lichess" (OAuth PKCE), or a personal API token
 - Quick pairing (rapid / classical), play Stockfish levels 1–8, challenge friends
 - Live incoming challenges and ongoing-games list

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lichess Board Client</title>
+<meta name="description" content="Play chess instantly: Stockfish, Lichess puzzles and Lichess TV with no account, plus online games through the Lichess Board API.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.base.css">
@@ -30,6 +31,10 @@ main{max-width:1240px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,14px)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
 .card h2{margin:0 0 12px;font-size:18px}
 .mute{color:var(--mute);font-size:14px}
+#tabs{display:flex;gap:4px;flex-wrap:wrap;order:5;width:100%}
+@media(min-width:900px){#tabs{order:0;width:auto}}
+#tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 12px;color:var(--mute);font-weight:600}
+#tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}#tabs button:hover{color:var(--ink);background:none}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000c;border:1px solid var(--line);padding:10px 16px;border-radius:8px;z-index:50;max-width:90vw}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -37,10 +42,10 @@ main{max-width:1240px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,14px)}
 <body>
 <header>
   <h1>♞ <span>Lichess</span> Board Client</h1>
-  <div id="status"><i></i><span>Offline</span></div>
+  <div id="status"><i></i><span>Guest</span></div>
   <div class="sp"></div>
   <span id="who"></span>
-  <button id="lobbyBtn" class="hidden">Lobby</button>
+  <nav id="tabs"><button data-tab="local" class="on">Play computer</button><button data-tab="puzzle">Puzzles</button><button data-tab="tv">Lichess TV</button><button data-tab="online">Play online</button></nav>
   <button id="logoutBtn" class="hidden">Log out</button>
 </header>
 <main>
@@ -53,8 +58,8 @@ main{max-width:1240px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,14px)}
 .or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin:16px 0}.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
 </style>
 <section id="login" class="card">
-  <h2>Play Lichess right here</h2>
-  <p class="mute">This page plays real Lichess games through the official Board API. Your moves go straight to lichess.org; the board, clocks and chat run on this page.</p>
+  <h2>Play real people on Lichess</h2>
+  <p class="mute">Rated and casual games against other players need a free Lichess account, because Lichess only lets outside apps play games for a signed-in player. Play computer, Puzzles and Lichess TV work without one.</p>
   <button id="oauthBtn" class="pri" style="width:100%">Log in with Lichess</button>
   <p class="mute" id="oauthNote" style="margin:6px 0 0"></p>
   <div class="or">or use a personal token</div>
@@ -178,6 +183,95 @@ main{max-width:1240px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,14px)}
     <div id="chat"><div id="chatLog"></div><form id="chatF"><input id="chatIn" maxlength="140" placeholder="Say something…" autocomplete="off"><button>Send</button></form></div>
   </div>
 </section>
+
+<style>
+.gw{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,340px);gap:20px;align-items:start}
+@media(max-width:860px){.gw{grid-template-columns:minmax(0,1fr)}}
+.bw{position:relative;width:min(100%,calc(100vh - 220px));min-width:min(100%,280px);margin:0 auto}
+.bw .brd{width:100%;aspect-ratio:1}
+.panel{display:grid;gap:12px;align-content:start}
+.mlist{display:grid;grid-template-columns:2.2em 1fr 1fr;max-height:220px;overflow-y:auto;font:500 14px/1.9 "JetBrains Mono",monospace;background:var(--panel2);border-radius:8px;padding:4px 8px}
+.mlist .n{color:var(--mute)}.mlist span.last{background:var(--acc);color:#fff;border-radius:3px;padding:0 4px;justify-self:start}
+.banner{border-radius:8px;padding:12px 14px;background:var(--panel2);border:1px solid var(--line)}
+.banner.good{border-color:var(--acc);background:#2a3a1a}.banner.bad{border-color:var(--warn);background:#3a2115}.banner b{display:block;font-size:18px}
+.promo{position:absolute;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;gap:8px;z-index:20}
+.promo button{width:20%;aspect-ratio:1;background:#f0d9b5;padding:4px}
+.think{color:var(--gold);font-size:14px;min-height:21px}
+.stats{display:flex;gap:14px;flex-wrap:wrap}.stats div{flex:1 1 80px;background:var(--panel2);border-radius:8px;padding:8px 10px}.stats b{display:block;font-size:22px}.stats span{font-size:12px;color:var(--mute)}
+.tags{display:flex;flex-wrap:wrap;gap:6px}.tags span{font-size:12px;background:var(--panel2);border-radius:20px;padding:3px 10px;color:var(--mute)}
+</style>
+
+<section id="local" class="gw hidden">
+  <div class="bw">
+    <div class="pl" id="lTop"><span class="nm">Stockfish</span></div>
+    <div style="position:relative"><div class="brd brown" id="lBoard"></div><div class="promo hidden" id="lPromo"></div></div>
+    <div class="pl" id="lBot"><span class="nm">You</span></div>
+  </div>
+  <div class="panel">
+    <div class="card" style="padding:14px;display:grid;gap:12px">
+      <h2 style="margin:0">Play the computer</h2>
+      <p class="mute" style="margin:-6px 0 0">No account needed. Stockfish runs right on your device. Just make a move.</p>
+      <div class="field" style="margin:0"><label>Strength</label><div class="levels" id="lLevels"></div></div>
+      <div class="row">
+        <div class="field" style="margin:0"><label for="lColor">Your side</label><select id="lColor"><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select></div>
+        <button class="pri" id="lNew" style="align-self:end">New game</button>
+      </div>
+      <div class="think" id="lThink"></div>
+      <div class="banner hidden" id="lRes"></div>
+      <div class="mlist" id="lMoves"></div>
+      <div class="acts">
+        <button id="lUndo">↶ Take back</button>
+        <button id="lHint">💡 Hint</button>
+        <button id="lFlip">⇅ Flip board</button>
+        <button id="lResign" class="bad">⚑ Resign</button>
+      </div>
+      <button id="lCopy">Copy game (PGN)</button>
+    </div>
+  </div>
+</section>
+
+<section id="puzzle" class="gw hidden">
+  <div class="bw">
+    <div style="position:relative;margin-top:8px"><div class="brd brown" id="pBoard"></div><div class="promo hidden" id="pPromo"></div></div>
+  </div>
+  <div class="panel">
+    <div class="card" style="padding:14px;display:grid;gap:12px">
+      <h2 style="margin:0">Lichess puzzles</h2>
+      <div class="banner" id="pMsg"><b>Loading a puzzle…</b></div>
+      <div class="stats">
+        <div><b id="pRating">–</b><span>Puzzle rating</span></div>
+        <div><b id="pStreak">0</b><span>Current streak</span></div>
+        <div><b id="pSolved">0</b><span>Solved here</span></div>
+      </div>
+      <div class="tags" id="pThemes"></div>
+      <div class="acts">
+        <button id="pHint">💡 Hint</button>
+        <button id="pSol">👁 Show solution</button>
+        <button id="pRetry">↺ Retry</button>
+        <button id="pNext" class="pri">Next puzzle →</button>
+      </div>
+      <a id="pLink" class="mute" target="_blank" rel="noopener" style="font-size:13px">Open this puzzle on lichess.org</a>
+    </div>
+  </div>
+</section>
+
+<section id="tv" class="gw hidden">
+  <div class="bw">
+    <div class="pl" id="tTop"><span class="nm">…</span><span class="clock">--:--</span></div>
+    <div class="brd brown" id="tBoard"></div>
+    <div class="pl" id="tBot"><span class="nm">…</span><span class="clock">--:--</span></div>
+  </div>
+  <div class="panel">
+    <div class="card" style="padding:14px;display:grid;gap:12px">
+      <h2 style="margin:0">Lichess TV</h2>
+      <p class="mute" style="margin:-6px 0 0">The top game being played on Lichess right now, live.</p>
+      <div class="field" style="margin:0"><label for="tChan">Channel</label>
+        <select id="tChan"><option value="">Top rated</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="classical">Classical</option><option value="chess960">Chess960</option><option value="bot">Bots</option><option value="computer">Computer</option></select></div>
+      <div class="banner" id="tMsg">Connecting…</div>
+      <a id="tLink" class="mute" target="_blank" rel="noopener" style="font-size:13px">Open this game on lichess.org</a>
+    </div>
+  </div>
+</section>
 </main>
 <div id="toast" class="hidden"></div>
 
@@ -201,7 +295,16 @@ let G = null; // current game state
 /* ---------- helpers ---------- */
 function toast(msg, ms=3500){ const t=$('toast'); t.textContent=msg; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.add('hidden'),ms); }
 function setStatus(txt, cls){ const s=$('status'); s.className=cls||''; s.querySelector('span').textContent=txt; }
-function show(view){ for (const v of ['login','lobby','game']) $(v).classList.toggle('hidden', v!==view); $('lobbyBtn').classList.toggle('hidden', view==='login'); $('logoutBtn').classList.toggle('hidden', view==='login'); }
+const VIEWS = ['login','lobby','game','local','puzzle','tv'];
+function show(view){
+  for (const v of VIEWS) $(v).classList.toggle('hidden', v!==view);
+  const tab = ['login','lobby','game'].includes(view) ? 'online' : view;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab===tab));
+  $('logoutBtn').classList.toggle('hidden', !token);
+  window.dispatchEvent(new CustomEvent('lc-view', { detail: view }));
+}
+const onlineTab = () => document.querySelector('#tabs button.on')?.dataset.tab === 'online';
+window.lc = { show, toast, getToken: () => token, goOnline(){ show(token ? (G && !G.over ? 'game' : 'lobby') : 'login'); if (token) loadOngoing(); } };
 
 async function api(path, opts={}){
   const r = await fetch(API+path, { ...opts, headers:{ Authorization:'Bearer '+token, ...(opts.headers||{}) } });
@@ -291,17 +394,17 @@ async function connect(t){
     const r = await api('/api/account'); if (!r.ok) throw new Error('HTTP '+r.status);
     me = await r.json();
     $('who').textContent = (me.title ? me.title+' ' : '') + me.username;
-    show('lobby'); setStatus('Connected', 'on');
+    $('logoutBtn').classList.remove('hidden');
+    if (onlineTab()) show('lobby'); setStatus('Connected', 'on');
     startEvents(); loadOngoing();
-  } catch(e){ if (e.message!=='unauthorized'){ setStatus('Error','err'); toast('Could not reach Lichess: '+e.message); show('login'); } }
+  } catch(e){ if (e.message!=='unauthorized'){ setStatus('Error','err'); toast('Could not reach Lichess: '+e.message); if (onlineTab()) show('login'); } }
 }
 function logout(){
   if (token) fetch(API+'/api/token', { method:'DELETE', headers:{ Authorization:'Bearer '+token } }).catch(()=>{});
   store.del('lichessToken'); token=null; me=null; eventCtl?.abort(); seekCtl?.abort(); G?.ctl?.abort(); G=null;
-  $('who').textContent=''; setStatus('Offline'); show('login');
+  $('who').textContent=''; setStatus('Guest'); $('logoutBtn').classList.add('hidden'); if (onlineTab()) show('login');
 }
 $('logoutBtn').onclick = logout;
-$('lobbyBtn').onclick = () => { show('lobby'); loadOngoing(); };
 
 /* ---------- event stream ---------- */
 const challenges = new Map();
@@ -562,8 +665,258 @@ document.addEventListener('keydown', e => { if (e.key==='Escape') $('promo').cla
 (async () => {
   const fresh = await finishOAuth().catch(e => { toast('Login failed: '+e.message); return false; });
   const t = store.get('lichessToken');
-  if (t) connect(t); else show('login');
+  if (fresh) show('lobby'); else show('local');
+  if (t) connect(t);
 })();
+</script>
+
+<script type="module">
+/* ===== Guest modes: play the computer, puzzles, Lichess TV — no account needed ===== */
+import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/+esm';
+import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm';
+{
+const API = 'https://lichess.org';
+const SF_URL = 'https://cdn.jsdelivr.net/npm/stockfish@10.0.2/src/stockfish.asm.js';
+const $ = id => document.getElementById(id);
+const lc = window.lc;
+const toast = (m, ms) => lc.toast(m, ms);
+const ls = { get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+let actx; function beep(f=520, d=.06, v=.08){ try{ actx ||= new AudioContext(); const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=f; g.gain.value=v; o.connect(g).connect(actx.destination); o.start(); g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime+d); o.stop(actx.currentTime+d); }catch{} }
+function fmt(ms){ ms=Math.max(0,ms); const s=Math.floor(ms/1000), m=Math.floor(s/60); return ms<10000 ? `${m}:${String(s%60).padStart(2,'0')}.${Math.floor(ms%1000/100)}` : `${m}:${String(s%60).padStart(2,'0')}`; }
+const dests = ch => { const d=new Map(); for (const m of ch.moves({verbose:true})){ if(!d.has(m.from)) d.set(m.from,[]); d.get(m.from).push(m.to); } return d; };
+const toColor = t => t==='w' ? 'white' : 'black';
+const uciMove = (ch, u) => ch.move({ from:u.slice(0,2), to:u.slice(2,4), promotion:u[4] });
+function makeBoard(el, cfg){
+  const b = Chessground(el, { animation:{duration:180}, highlight:{lastMove:true, check:true}, coordinates:true, ...cfg });
+  let w = 0, pend = false;
+  const ro = new ResizeObserver(() => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; const n = el.clientWidth; if (n && n !== w) { w = n; b.redrawAll(); } }); });
+  ro.observe(el); return b;
+}
+function pickPromo(box, color){
+  return new Promise(res => {
+    box.replaceChildren(); box.classList.remove('hidden');
+    for (const [r,name] of [['q','queen'],['r','rook'],['b','bishop'],['n','knight']]){
+      const b=document.createElement('button'); b.setAttribute('aria-label','Promote to '+name);
+      const wrap=document.createElement('div'); wrap.className='cg-wrap'; wrap.style.cssText='width:100%;height:100%;background:none';
+      const pc=document.createElement('piece'); pc.className=name+' '+color; pc.style.cssText='position:static;display:block;width:100%;height:100%;';
+      wrap.append(pc); b.append(wrap); b.onclick=()=>{ box.classList.add('hidden'); res(r); }; box.append(b);
+    }
+    const c=document.createElement('button'); c.textContent='✕'; c.style.cssText='width:12%;background:#555;color:#fff'; c.onclick=()=>{ box.classList.add('hidden'); res(null); }; box.append(c);
+  });
+}
+function renderMoveList(box, ch){
+  const h = ch.history(); box.replaceChildren();
+  for (let i=0;i<h.length;i+=2){ const n=document.createElement('span'); n.className='n'; n.textContent=(i/2+1)+'.'; box.append(n);
+    for (const k of [i,i+1]){ const sp=document.createElement('span'); sp.textContent=h[k]||''; if(k===h.length-1) sp.className='last'; box.append(sp); } }
+  box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- Stockfish in a worker ---------- */
+let sf = null, cur = null; const queue = [];
+function engine(){
+  if (sf) return sf;
+  const blob = new Blob([`importScripts('${SF_URL}');`], { type:'application/javascript' });
+  sf = new Worker(URL.createObjectURL(blob));
+  sf.onmessage = e => { const line = String(e.data); if (line.startsWith('bestmove') && cur){ const c=cur; cur=null; c.resolve(line.split(' ')[1]); nextJob(); } };
+  sf.onerror = () => { toast('The chess engine failed to load. Check your internet connection and reload.', 7000); if (cur){ cur.resolve(null); cur=null; } };
+  sf.postMessage('uci'); return sf;
+}
+function ask(fen, o){ return new Promise(resolve => { queue.push({ fen, ...o, resolve }); if (!cur) nextJob(); }); }
+function nextJob(){ const r = queue.shift(); if (!r) return; cur = r; const w = engine();
+  w.postMessage('setoption name Skill Level value '+r.skill); w.postMessage('position fen '+r.fen); w.postMessage(`go depth ${r.depth} movetime ${r.ms}`); }
+// Strength levels 1–8, roughly like Lichess's computer levels
+const LV = { 1:{skill:0,depth:1,ms:50,rand:.45}, 2:{skill:2,depth:2,ms:100,rand:.25}, 3:{skill:5,depth:3,ms:150,rand:.1}, 4:{skill:8,depth:5,ms:250,rand:0}, 5:{skill:11,depth:7,ms:350,rand:0}, 6:{skill:14,depth:9,ms:500,rand:0}, 7:{skill:17,depth:13,ms:800,rand:0}, 8:{skill:20,depth:20,ms:1500,rand:0} };
+
+/* ---------- Play the computer ---------- */
+const L = ls.get('lcLocal', { moves:[], color:'white', level:3, over:null });
+let lch = new Chess(), lOrient = L.color;
+const lb = makeBoard($('lBoard'), { movable:{ free:false, showDests:true, events:{ after: lUserMove } }, premovable:{ enabled:true } });
+$('lLevels').innerHTML = [1,2,3,4,5,6,7,8].map(n=>`<button data-l="${n}">${n}</button>`).join('');
+const markLevel = () => $('lLevels').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.l===L.level));
+$('lLevels').onclick = e => { const b=e.target.closest('button'); if(!b) return; L.level=+b.dataset.l; markLevel(); lSave(); $('lTop').querySelector('.nm').textContent='Stockfish level '+L.level; };
+$('lColor').value = 'white';
+
+function lSave(){ ls.set('lcLocal', { moves: lch.history({verbose:true}).map(m=>m.lan), color:L.color, level:L.level, over:L.over }); }
+function lOverReason(){
+  if (lch.isCheckmate()) return [lch.turn()===L.color[0] ? 'Stockfish wins' : 'You win!', 'Checkmate'];
+  if (lch.isStalemate()) return ['Draw','Stalemate'];
+  if (lch.isThreefoldRepetition()) return ['Draw','Threefold repetition'];
+  if (lch.isInsufficientMaterial()) return ['Draw','Insufficient material'];
+  if (lch.isDraw()) return ['Draw','50-move rule'];
+  return null;
+}
+function lSync(){
+  const turn = toColor(lch.turn()); const last = lch.history({verbose:true}).at(-1);
+  const end = L.over || lOverReason();
+  if (end && !L.over) { L.over = end; beep(440,.25); }
+  const mine = !L.over && turn===L.color;
+  lb.set({ fen:lch.fen(), orientation:lOrient, turnColor:turn, lastMove: last ? [last.from,last.to] : undefined, check: lch.inCheck() ? turn : false,
+    movable:{ color: L.over ? undefined : L.color, dests: mine ? dests(lch) : new Map() } });
+  lb.setAutoShapes([]);
+  renderMoveList($('lMoves'), lch);
+  const r = $('lRes'); r.classList.toggle('hidden', !L.over);
+  if (L.over){ r.className = 'banner ' + (L.over[0].startsWith('You') ? 'good' : L.over[0]==='Draw' ? '' : 'bad'); r.innerHTML = ''; const b=document.createElement('b'); b.textContent=L.over[0]; r.append(b, document.createTextNode(L.over[1])); }
+  $('lTop').querySelector('.nm').textContent = (lOrient===L.color ? 'Stockfish level '+L.level : 'You');
+  $('lBot').querySelector('.nm').textContent = (lOrient===L.color ? 'You' : 'Stockfish level '+L.level);
+  lSave();
+  if (mine) setTimeout(()=>lb.playPremove(), 0);
+}
+async function lEngineMove(){
+  if (L.over || toColor(lch.turn())===L.color) return;
+  const fen = lch.fen(), lv = LV[L.level];
+  $('lThink').textContent = sf ? 'Stockfish is thinking…' : 'Loading Stockfish…';
+  let mv;
+  const legal = lch.moves({verbose:true});
+  if (Math.random() < lv.rand) { await new Promise(r=>setTimeout(r, 300)); const m = legal[Math.floor(Math.random()*legal.length)]; mv = m.lan; }
+  else mv = await ask(fen, lv);
+  if (lch.fen() !== fen) return; // position changed (take back / new game)
+  $('lThink').textContent = '';
+  if (!mv || mv==='(none)') return;
+  try { const m = uciMove(lch, mv); beep(m.captured ? 300 : 520); } catch { return; }
+  lSync();
+}
+async function lUserMove(orig, dest){
+  const p = lch.get(orig); let promo;
+  if (p?.type==='p' && (dest[1]==='8'||dest[1]==='1')){ promo = await pickPromo($('lPromo'), L.color); if (!promo) return lSync(); }
+  try { const m = lch.move({ from:orig, to:dest, promotion:promo }); beep(m.captured ? 300 : 520); } catch { return lSync(); }
+  lSync(); lEngineMove();
+}
+function lNew(){
+  const c = $('lColor').value; L.color = c==='random' ? (Math.random()<.5?'white':'black') : c; lOrient = L.color;
+  L.over = null; lch = new Chess(); $('lThink').textContent=''; lSync(); lEngineMove();
+}
+$('lNew').onclick = lNew;
+$('lUndo').onclick = () => {
+  if (!lch.history().length) return;
+  L.over = null; lch.undo(); if (toColor(lch.turn()) !== L.color && lch.history().length) lch.undo();
+  $('lThink').textContent=''; lSync(); lEngineMove();
+};
+$('lFlip').onclick = () => { lOrient = lOrient==='white' ? 'black' : 'white'; lSync(); };
+$('lResign').onclick = () => { if (L.over) return; L.over = ['Stockfish wins','You resigned']; lSync(); };
+$('lHint').onclick = async () => {
+  if (L.over || toColor(lch.turn())!==L.color) return; const fen = lch.fen();
+  $('lThink').textContent = 'Finding a good move…';
+  const mv = await ask(fen, { skill:20, depth:12, ms:800 }); $('lThink').textContent='';
+  if (mv && lch.fen()===fen) lb.setAutoShapes([{ orig:mv.slice(0,2), dest:mv.slice(2,4), brush:'paleGreen' }]);
+};
+$('lCopy').onclick = async () => {
+  const c = new Chess(); for (const m of lch.history({verbose:true})) c.move(m.san);
+  c.setHeader('Event','Casual game vs Stockfish'); c.setHeader('White', L.color==='white'?'You':'Stockfish level '+L.level); c.setHeader('Black', L.color==='black'?'You':'Stockfish level '+L.level);
+  try { await navigator.clipboard.writeText(c.pgn()); toast('PGN copied. Paste it into lichess.org/paste to analyse.'); } catch { toast('Copy was blocked by the browser.'); }
+};
+// restore the last game
+for (const u of L.moves || []) { try { uciMove(lch, u); } catch { break; } }
+$('lColor').value = L.color; markLevel(); lSync(); lEngineMove();
+
+/* ---------- Puzzles ---------- */
+const PS = ls.get('lcPuzzleStats', { streak:0, solved:0 });
+let P = null, nextP = null;
+const pb = makeBoard($('pBoard'), { movable:{ free:false, showDests:true, events:{ after: pUserMove } } });
+async function fetchPuzzle(){
+  const t = lc.getToken(); const h = t ? { Authorization:'Bearer '+t } : {};
+  let r = await fetch(API+'/api/puzzle/next', { headers:h }).catch(()=>null);
+  if (!r || !r.ok) r = await fetch(API+'/api/puzzle/daily');
+  if (!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+function pMsg(cls, title, text){ const m=$('pMsg'); m.className='banner '+cls; m.replaceChildren(); const b=document.createElement('b'); b.textContent=title; m.append(b); if (text) m.append(document.createTextNode(text)); }
+function pStats(){ $('pStreak').textContent=PS.streak; $('pSolved').textContent=PS.solved; ls.set('lcPuzzleStats', PS); }
+function pSetup(data){
+  const ch = new Chess();
+  for (const tok of data.game.pgn.split(/\s+/)) { if (!tok || /^\d+\.+$/.test(tok)) continue; try { ch.move(tok.replace(/^\d+\.+/,'')); } catch { break; } }
+  P = { data, ch, sol:data.puzzle.solution, idx:0, color:toColor(ch.turn()), failed:false, done:false, startFen:ch.fen(), last: ch.history({verbose:true}).at(-1) };
+  $('pRating').textContent = data.puzzle.rating; $('pThemes').replaceChildren(...(data.puzzle.themes||[]).map(t=>{ const s=document.createElement('span'); s.textContent=t.replace(/([A-Z])/g,' $1').toLowerCase(); return s; }));
+  $('pLink').href = API+'/training/'+data.puzzle.id;
+  pMsg('', 'Your turn', `Find the best move for ${P.color}.`);
+  pSync(true);
+}
+function pSync(first){
+  const ch=P.ch, turn=toColor(ch.turn()), last = first ? P.last : ch.history({verbose:true}).at(-1);
+  const can = !P.done && turn===P.color;
+  pb.set({ fen:ch.fen(), orientation:P.color, turnColor:turn, lastMove: last ? [last.from,last.to] : undefined, check: ch.inCheck()?turn:false, movable:{ color: P.done?undefined:P.color, dests: can?dests(ch):new Map() } });
+  pb.setAutoShapes([]);
+}
+async function pLoad(){
+  pMsg('', 'Loading a puzzle…');
+  try { const d = nextP ? await nextP : await fetchPuzzle(); nextP = null; pSetup(d); nextP = fetchPuzzle().catch(()=>null); }
+  catch(e){ nextP = null; pMsg('bad','Could not load a puzzle', ' Lichess may be busy. Try again in a moment.'); }
+}
+function pSolved(){ P.done = true; if (!P.failed){ PS.streak++; PS.solved++; } pStats(); pMsg('good', P.failed ? 'Puzzle complete' : 'Solved! 🎉', P.failed ? ' Try the next one.' : ' Great find.'); beep(780,.15); pSync(); }
+async function pUserMove(orig, dest){
+  if (!P || P.done) return;
+  const ch = P.ch; const pc = ch.get(orig); let promo='';
+  if (pc?.type==='p' && (dest[1]==='8'||dest[1]==='1')){ promo = await pickPromo($('pPromo'), P.color) || ''; if (!promo) return pSync(); }
+  const uci = orig+dest+promo, want = P.sol[P.idx];
+  const test = new Chess(ch.fen()); let ok = false;
+  try { test.move({ from:orig, to:dest, promotion:promo||undefined }); ok = uci===want || test.isCheckmate(); } catch {}
+  if (!ok){
+    if (!P.failed){ P.failed = true; PS.streak = 0; pStats(); }
+    pMsg('bad','Not the move', ' Try something else.'); beep(200,.15); setTimeout(()=>pSync(), 450); return;
+  }
+  const m = ch.move({ from:orig, to:dest, promotion:promo||undefined }); beep(m.captured?300:520); P.idx++;
+  if (P.idx >= P.sol.length) return pSolved();
+  pMsg('good','Best move!', ' Keep going.'); pSync();
+  setTimeout(() => { if (!P || P.ch!==ch) return; const r = uciMove(ch, P.sol[P.idx]); P.idx++; beep(r.captured?300:520); if (P.idx>=P.sol.length) pSolved(); else pSync(); }, 450);
+}
+$('pHint').onclick = () => { if (!P || P.done) return; const w = P.sol[P.idx]; pb.setAutoShapes([{ orig:w.slice(0,2), brush:'green' }]); };
+$('pSol').onclick = () => {
+  if (!P || P.done) return; P.failed = true; PS.streak = 0; pStats(); P.done = true; const ch = P.ch;
+  const step = () => { if (P.ch!==ch || P.idx>=P.sol.length){ pMsg('', 'Solution shown', ' On to the next one.'); return pSync(); } const r=uciMove(ch, P.sol[P.idx++]); beep(r.captured?300:520); pSync(); setTimeout(step, 650); };
+  step();
+};
+$('pRetry').onclick = () => { if (P) { const d=P.data; const f=P.failed; pSetup(d); P.failed = f; } };
+$('pNext').onclick = pLoad;
+pStats();
+
+/* ---------- Lichess TV ---------- */
+let tvCtl = null, T = null;
+const tb = makeBoard($('tBoard'), { viewOnly:true });
+function tName(el, p){ const n=el.querySelector('.nm'); n.textContent = p ? ((p.user?.title ? p.user.title+' ' : '') + (p.user?.name || (p.ai ? 'Stockfish level '+p.ai : 'Anonymous'))) : '…'; if (p?.rating){ const s=document.createElement('small'); s.textContent=p.rating; n.append(s); } }
+function tClocks(){
+  if (!T) return; const run = T.turn, el = c => (c === (T.orient==='white'?'black':'white')) ? $('tTop') : $('tBot');
+  for (const c of ['white','black']){ const k = el(c).querySelector('.clock'); const v = T.clock[c] - (run===c ? performance.now()-T.at : 0); k.textContent = fmt(v); k.className = 'clock' + (run===c ? ' run' : ''); }
+}
+setInterval(tClocks, 200);
+async function startTv(){
+  tvCtl?.abort(); const ctl = tvCtl = new AbortController(); const chan = $('tChan').value;
+  $('tMsg').textContent = 'Connecting…';
+  try {
+    const r = await fetch(API + (chan ? `/api/tv/${chan}/feed` : '/api/tv/feed'), { signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    const reader = r.body.getReader(), dec = new TextDecoder(); let buf='';
+    for(;;){ const {value, done} = await reader.read(); if (done) break; buf += dec.decode(value, {stream:true}); let i;
+      while ((i = buf.indexOf('\n')) >= 0){ const line = buf.slice(0,i).trim(); buf = buf.slice(i+1); if (line) try { onTv(JSON.parse(line)); } catch(e){ console.error(e); } } }
+  } catch(e){ if (ctl.signal.aborted) return; $('tMsg').textContent = 'Connection lost. Reconnecting…'; }
+  if (!ctl.signal.aborted && !$('tv').classList.contains('hidden')) setTimeout(()=>{ if (tvCtl===ctl) startTv(); }, 2000);
+}
+function onTv(m){
+  const d = m.d;
+  if (m.t === 'featured'){
+    const pw = d.players.find(p=>p.color==='white'), pbk = d.players.find(p=>p.color==='black');
+    const turn = d.fen.split(' ')[1] === 'b' ? 'black' : 'white';
+    T = { id:d.id, orient:d.orientation, clock:{ white:(pw?.seconds??0)*1000, black:(pbk?.seconds??0)*1000 }, at:performance.now(), turn };
+    tName(d.orientation==='white' ? $('tTop') : $('tBot'), pbk); tName(d.orientation==='white' ? $('tBot') : $('tTop'), pw);
+    tb.set({ fen:d.fen, orientation:d.orientation, lastMove:undefined });
+    $('tLink').href = API+'/'+d.id; $('tMsg').textContent = 'Live · new game started';
+  } else if (m.t === 'fen' && T){
+    const parts = d.fen.split(' ');
+    T.turn = parts[1] ? (parts[1]==='b'?'black':'white') : (T.turn==='white'?'black':'white');
+    T.clock = { white:(d.wc??0)*1000, black:(d.bc??0)*1000 }; T.at = performance.now();
+    tb.set({ fen:d.fen, lastMove: d.lm ? [d.lm.slice(0,2), d.lm.slice(2,4)] : undefined });
+    $('tMsg').textContent = 'Live';
+  }
+}
+$('tChan').onchange = startTv;
+
+/* ---------- tabs ---------- */
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.tab; if (t==='online') lc.goOnline(); else lc.show(t); };
+window.addEventListener('lc-view', e => {
+  const v = e.detail;
+  if (v === 'tv') { if (!tvCtl || tvCtl.signal.aborted) startTv(); } else if (tvCtl) { tvCtl.abort(); tvCtl = null; }
+  if (v === 'puzzle' && !P) pLoad();
+  if (v === 'local') lEngineMove();
+});
+}
 </script>
 </body>
 </html>
