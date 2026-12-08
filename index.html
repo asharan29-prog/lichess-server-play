@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lichess Board Client</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.base.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.brown.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.cburnett.css">
+<style>
+:root{--bg:#161512;--panel:#262421;--panel2:#302e2c;--line:#3d3a37;--ink:#e8e6e3;--mute:#9a9792;--acc:#629924;--acc2:#3692e7;--warn:#d64f00;--gold:#d59120}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:10px 14px;min-height:44px;cursor:pointer}
+button:hover{background:#3a3734}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}button.pri:hover{background:#73b12b}
+button.bad{color:#ff9a7a}button:disabled{opacity:.45;cursor:not-allowed}
+input,select{background:#1c1b19;border:1px solid var(--line);border-radius:6px;padding:10px 12px;min-height:44px;font-size:16px;width:100%}
+a{color:var(--acc2)}
+header{display:flex;align-items:center;gap:14px;padding:12px max(3vw,14px);background:#0f0e0c;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.01em}header h1 span{color:var(--acc)}
+header .sp{flex:1}#who{color:var(--mute);font-size:14px}
+#status{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}#status i{width:8px;height:8px;border-radius:50%;background:#777;display:inline-block}
+#status.on i{background:var(--acc)}#status.err i{background:var(--warn)}
+main{max-width:1240px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,14px)}
+.hidden{display:none!important}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card h2{margin:0 0 12px;font-size:18px}
+.mute{color:var(--mute);font-size:14px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000c;border:1px solid var(--line);padding:10px 16px;border-radius:8px;z-index:50;max-width:90vw}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>♞ <span>Lichess</span> Board Client</h1>
+  <div id="status"><i></i><span>Offline</span></div>
+  <div class="sp"></div>
+  <span id="who"></span>
+  <button id="lobbyBtn" class="hidden">Lobby</button>
+  <button id="logoutBtn" class="hidden">Log out</button>
+</header>
+<main>
+
+<style>
+#login{max-width:560px;margin:4vh auto}
+#login ol{padding-left:20px;margin:8px 0 16px}#login li{margin:4px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 160px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute)}.chk input{width:auto;min-height:0}
+.or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin:16px 0}.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
+</style>
+<section id="login" class="card">
+  <h2>Play Lichess right here</h2>
+  <p class="mute">This page plays real Lichess games through the official Board API. Your moves go straight to lichess.org; the board, clocks and chat run on this page.</p>
+  <button id="oauthBtn" class="pri" style="width:100%">Log in with Lichess</button>
+  <p class="mute" id="oauthNote" style="margin:6px 0 0"></p>
+  <div class="or">or use a personal token</div>
+  <ol class="mute">
+    <li><a id="tokLink" href="https://lichess.org/account/oauth/token/create?scopes[]=board:play&scopes[]=challenge:read&scopes[]=challenge:write&description=Board+Client" target="_blank" rel="noopener">Create a token on Lichess</a> (the needed permissions are pre-ticked).</li>
+    <li>Paste it below.</li>
+  </ol>
+  <div class="row"><input id="tokIn" type="password" placeholder="lip_xxxxxxxxxxxxxxxx" autocomplete="off"><button id="tokBtn" class="pri" style="flex:0 0 auto">Connect</button></div>
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="remember" checked> Remember me on this browser</label>
+</section>
+
+<style>
+#lobby{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.pool{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pool button{display:flex;flex-direction:column;align-items:center;padding:14px 6px;font-size:22px;font-weight:800}
+.pool button small{font-size:12px;font-weight:400;color:var(--mute)}
+.pool button.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.field{display:grid;gap:4px;margin-bottom:10px}.field label{font-size:13px;color:var(--mute)}
+.levels{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}.levels button{padding:8px 0;min-height:40px}.levels button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.list{display:grid;gap:8px}.item{display:flex;gap:10px;align-items:center;background:var(--panel2);border-radius:8px;padding:10px 12px;flex-wrap:wrap}
+.item .t{flex:1 1 140px}.item b{display:block}.item button{min-height:38px;padding:6px 12px}
+#seeking{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--gold)}
+.spin{width:16px;height:16px;border:2px solid var(--gold);border-right-color:transparent;border-radius:50%;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+<section id="lobby" class="hidden">
+  <div class="card">
+    <h2>Quick pairing</h2>
+    <p class="mute" style="margin-top:-6px">Lichess allows rapid and classical seeks from outside apps.</p>
+    <div class="pool" id="pool"></div>
+    <div class="row" style="margin-top:12px">
+      <label class="chk"><input type="checkbox" id="seekRated" checked> Rated</label>
+      <button id="customSeekBtn">Custom…</button>
+    </div>
+    <div id="customSeek" class="hidden" style="margin-top:12px">
+      <div class="row">
+        <div class="field"><label for="csTime">Minutes (≥ 8 or 5+5)</label><input id="csTime" type="number" min="5" max="180" value="20"></div>
+        <div class="field"><label for="csInc">Increment (s)</label><input id="csInc" type="number" min="0" max="180" value="10"></div>
+      </div>
+      <button class="pri" id="csGo" style="width:100%">Seek game</button>
+    </div>
+    <div id="seeking" class="hidden"><div class="spin"></div><span id="seekTxt">Searching for opponent…</span><button id="cancelSeek" style="margin-left:auto">Cancel</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Play the computer</h2>
+    <div class="field"><label>Strength</label><div class="levels" id="levels"></div></div>
+    <div class="row">
+      <div class="field"><label for="aiTime">Minutes</label><select id="aiTime"><option value="180">3</option><option value="300" selected>5</option><option value="600">10</option><option value="900">15</option><option value="1800">30</option><option value="0">Unlimited</option></select></div>
+      <div class="field"><label for="aiInc">Increment</label><select id="aiInc"><option>0</option><option selected>3</option><option>5</option><option>10</option></select></div>
+      <div class="field"><label for="aiColor">Side</label><select id="aiColor"><option value="random">Random</option><option value="white">White</option><option value="black">Black</option></select></div>
+    </div>
+    <button class="pri" id="aiGo" style="width:100%">Play Stockfish</button>
+  </div>
+
+  <div class="card">
+    <h2>Challenge a friend</h2>
+    <div class="field"><label for="chUser">Lichess username</label><input id="chUser" placeholder="username" autocomplete="off"></div>
+    <div class="row">
+      <div class="field"><label for="chTime">Minutes</label><input id="chTime" type="number" min="1" max="180" value="5"></div>
+      <div class="field"><label for="chInc">Increment</label><input id="chInc" type="number" min="0" max="60" value="3"></div>
+      <div class="field"><label for="chColor">Side</label><select id="chColor"><option value="random">Random</option><option value="white">White</option><option value="black">Black</option></select></div>
+    </div>
+    <label class="chk" style="margin-bottom:10px"><input type="checkbox" id="chRated"> Rated</label>
+    <button class="pri" id="chGo" style="width:100%">Send challenge</button>
+    <p class="mute" id="chOut"></p>
+  </div>
+
+  <div class="card">
+    <h2>Incoming challenges</h2>
+    <div class="list" id="incoming"><p class="mute">None right now. Challenges sent to you appear here live.</p></div>
+    <h2 style="margin-top:20px">Your ongoing games</h2>
+    <div class="list" id="ongoing"><p class="mute">Loading…</p></div>
+  </div>
+</section>
+
+<style>
+#game{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,340px);gap:20px;align-items:start}
+@media(max-width:860px){#game{grid-template-columns:minmax(0,1fr)}}
+#boardWrap{position:relative;width:min(100%,calc(100vh - 220px));min-width:min(100%,280px);margin:0 auto}
+#board{width:100%;aspect-ratio:1}
+.pl{display:flex;align-items:center;gap:10px;padding:8px 2px}
+.pl .nm{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pl .nm small{color:var(--mute);font-weight:400;margin-left:6px}
+.clock{font:700 26px/1 "JetBrains Mono",monospace;background:#1c1b19;border:1px solid var(--line);border-radius:6px;padding:8px 12px;white-space:nowrap;color:var(--mute)}
+.clock.run{background:#3d5a1c;color:#fff;border-color:var(--acc)}.clock.low{background:#7a2a0a;color:#fff}
+#promo{position:absolute;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;gap:8px;z-index:20}
+#promo button{width:20%;aspect-ratio:1;background-size:80%;background-repeat:no-repeat;background-position:center;background-color:#f0d9b5}
+#side{display:grid;gap:12px}
+#gInfo{font-size:14px;color:var(--mute)}
+#moves{display:grid;grid-template-columns:2.2em 1fr 1fr;max-height:240px;overflow-y:auto;font:500 14px/1.9 "JetBrains Mono",monospace;background:var(--panel2);border-radius:8px;padding:4px 8px}
+#moves .n{color:var(--mute)}#moves span.last{background:var(--acc);color:#fff;border-radius:3px;padding:0 4px;justify-self:start}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#offer{background:#3a2f12;border:1px solid var(--gold);border-radius:8px;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}#offer span{flex:1 1 140px}
+#result{background:var(--panel2);border:1px solid var(--acc);border-radius:8px;padding:14px;text-align:center}#result b{font-size:22px;display:block}
+#chat{display:flex;flex-direction:column;height:220px;background:var(--panel2);border-radius:8px;overflow:hidden}
+#chatLog{flex:1;overflow-y:auto;padding:8px 10px;font-size:14px}#chatLog p{margin:2px 0;overflow-wrap:anywhere}#chatLog b{color:var(--acc2)}
+#chatF{display:flex;border-top:1px solid var(--line)}#chatF input{border:0;border-radius:0}#chatF button{border:0;border-radius:0}
+</style>
+<section id="game" class="hidden">
+  <div>
+    <div id="boardWrap">
+      <div class="pl" id="topPl"><span class="nm"></span><span class="clock">--:--</span></div>
+      <div style="position:relative"><div id="board" class="brown"></div><div id="promo" class="hidden"></div></div>
+      <div class="pl" id="botPl"><span class="nm"></span><span class="clock">--:--</span></div>
+    </div>
+  </div>
+  <div id="side">
+    <div class="card" style="padding:14px;display:grid;gap:12px">
+      <div id="gInfo"></div>
+      <div id="moves"></div>
+      <div id="offer" class="hidden"><span id="offerTxt"></span><button class="pri" id="offerYes">Accept</button><button id="offerNo">Decline</button></div>
+      <div id="result" class="hidden"><b id="resTxt"></b><span class="mute" id="resWhy"></span></div>
+      <div class="acts" id="acts">
+        <button id="drawBtn">½ Offer draw</button>
+        <button id="tbBtn">↶ Takeback</button>
+        <button id="flipBtn">⇅ Flip board</button>
+        <button id="resignBtn" class="bad">⚑ Resign</button>
+      </div>
+      <div class="acts hidden" id="endActs"><button id="againBtn" class="pri">Play again</button><button id="backBtn">Lobby</button></div>
+      <a id="gLink" class="mute" target="_blank" rel="noopener" style="font-size:13px">Open this game's page on lichess.org (analysis)</a>
+    </div>
+    <div id="chat"><div id="chatLog"></div><form id="chatF"><input id="chatIn" maxlength="140" placeholder="Say something…" autocomplete="off"><button>Send</button></form></div>
+  </div>
+</section>
+</main>
+<div id="toast" class="hidden"></div>
+
+<script type="module">
+import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/+esm';
+import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm';
+
+// This browser warning is harmless; keep it from surfacing as an uncaught error
+window.addEventListener('error', e => { if (String(e.message).includes('ResizeObserver loop')) { e.stopImmediatePropagation(); e.preventDefault(); } });
+
+const API = 'https://lichess.org';
+const $ = id => document.getElementById(id);
+const store = {
+  get(k){ try { return localStorage.getItem(k) || sessionStorage.getItem(k); } catch { return null; } },
+  set(k,v,persist){ try { (persist ? localStorage : sessionStorage).setItem(k,v); } catch {} },
+  del(k){ try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch {} }
+};
+let token = null, me = null, eventCtl = null, seekCtl = null;
+let G = null; // current game state
+
+/* ---------- helpers ---------- */
+function toast(msg, ms=3500){ const t=$('toast'); t.textContent=msg; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.add('hidden'),ms); }
+function setStatus(txt, cls){ const s=$('status'); s.className=cls||''; s.querySelector('span').textContent=txt; }
+function show(view){ for (const v of ['login','lobby','game']) $(v).classList.toggle('hidden', v!==view); $('lobbyBtn').classList.toggle('hidden', view==='login'); $('logoutBtn').classList.toggle('hidden', view==='login'); }
+
+async function api(path, opts={}){
+  const r = await fetch(API+path, { ...opts, headers:{ Authorization:'Bearer '+token, ...(opts.headers||{}) } });
+  if (r.status===401){ toast('Lichess rejected the token. Please log in again.'); logout(); throw new Error('unauthorized'); }
+  if (r.status===429){ toast('Lichess rate limit hit. Wait a minute and try again.', 6000); throw new Error('rate limited'); }
+  return r;
+}
+async function post(path, params){ const r = await api(path, { method:'POST', body: params ? new URLSearchParams(params) : undefined }); let j=null; try { j = await r.json(); } catch {} if (!r.ok) throw new Error((j && (j.error || JSON.stringify(j))) || ('HTTP '+r.status)); return j; }
+
+// Read an NDJSON stream line by line
+async function stream(path, onLine, ctl, opts={}){
+  const r = await api(path, { signal: ctl.signal, ...opts });
+  if (!r.ok){ let e=''; try{ e=(await r.json()).error; }catch{} throw new Error(e || ('HTTP '+r.status)); }
+  const reader = r.body.getReader(); const dec = new TextDecoder(); let buf='';
+  for(;;){
+    const { value, done } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream:true });
+    let i; while ((i = buf.indexOf('\n')) >= 0){ const line = buf.slice(0,i).trim(); buf = buf.slice(i+1); if (line) { try { onLine(JSON.parse(line)); } catch(e){ console.error(e, line); } } }
+  }
+}
+
+/* ---------- sound ---------- */
+let actx; function beep(f=520, d=.06, v=.08){ try{ actx ||= new AudioContext(); const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=f; g.gain.value=v; o.connect(g).connect(actx.destination); o.start(); g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime+d); o.stop(actx.currentTime+d); }catch{} }
+
+/* ---------- auth ---------- */
+const SCOPES = 'board:play challenge:read challenge:write';
+const CLIENT_ID = 'board-client-' + location.hostname.replace(/[^a-z0-9]/gi,'-');
+const redirectUri = () => location.origin + location.pathname;
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+
+if (!/^https?:$/.test(location.protocol)){
+  $('oauthBtn').disabled = true;
+  $('oauthNote').textContent = 'One-click login needs the page to be served over http(s) (e.g. GitHub Pages or a local server). Opened as a file, use a personal token below.';
+}
+$('oauthBtn').onclick = async () => {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const state = b64url(crypto.getRandomValues(new Uint8Array(12)));
+  try { sessionStorage.setItem('pkce', JSON.stringify({ verifier, state })); } catch {}
+  const q = new URLSearchParams({ response_type:'code', client_id:CLIENT_ID, redirect_uri:redirectUri(), code_challenge_method:'S256', code_challenge:challenge, scope:SCOPES, state });
+  location.href = API + '/oauth?' + q;
+};
+async function finishOAuth(){
+  const p = new URLSearchParams(location.search); if (!p.get('code') && !p.get('error')) return false;
+  history.replaceState(null, '', location.pathname);
+  if (p.get('error')){ toast('Login cancelled: ' + p.get('error')); return false; }
+  let saved = null; try { saved = JSON.parse(sessionStorage.getItem('pkce')); sessionStorage.removeItem('pkce'); } catch {}
+  if (!saved || saved.state !== p.get('state')){ toast('Login state mismatch, please try again.'); return false; }
+  const r = await fetch(API + '/api/token', { method:'POST', body: new URLSearchParams({ grant_type:'authorization_code', code:p.get('code'), code_verifier:saved.verifier, redirect_uri:redirectUri(), client_id:CLIENT_ID }) });
+  const j = await r.json().catch(()=>({}));
+  if (!j.access_token){ toast('Token exchange failed: ' + (j.error_description || j.error || r.status)); return false; }
+  store.set('lichessToken', j.access_token, true); return true;
+}
+$('tokBtn').onclick = () => { const t = $('tokIn').value.trim(); if (!t) return toast('Paste a token first.'); store.set('lichessToken', t, $('remember').checked); connect(t); };
+$('tokIn').onkeydown = e => { if (e.key==='Enter') $('tokBtn').click(); };
+
+async function connect(t){
+  token = t; setStatus('Connecting…');
+  try {
+    const r = await api('/api/account'); if (!r.ok) throw new Error('HTTP '+r.status);
+    me = await r.json();
+    $('who').textContent = (me.title ? me.title+' ' : '') + me.username;
+    show('lobby'); setStatus('Connected', 'on');
+    startEvents(); loadOngoing();
+  } catch(e){ if (e.message!=='unauthorized'){ setStatus('Error','err'); toast('Could not reach Lichess: '+e.message); show('login'); } }
+}
+function logout(){
+  if (token) fetch(API+'/api/token', { method:'DELETE', headers:{ Authorization:'Bearer '+token } }).catch(()=>{});
+  store.del('lichessToken'); token=null; me=null; eventCtl?.abort(); seekCtl?.abort(); G?.ctl?.abort(); G=null;
+  $('who').textContent=''; setStatus('Offline'); show('login');
+}
+$('logoutBtn').onclick = logout;
+$('lobbyBtn').onclick = () => { show('lobby'); loadOngoing(); };
+
+/* ---------- event stream ---------- */
+const challenges = new Map();
+function startEvents(){
+  eventCtl?.abort(); eventCtl = new AbortController(); const ctl = eventCtl;
+  stream('/api/stream/event', onEvent, ctl).then(()=>{ throw new Error('stream closed'); }).catch(e => {
+    if (ctl.signal.aborted || !token) return;
+    setStatus('Reconnecting…','err'); setTimeout(()=>{ if (token && eventCtl===ctl) startEvents(); }, 5000);
+  });
+  setStatus('Connected','on');
+}
+function onEvent(ev){
+  if (ev.type==='gameStart'){
+    stopSeek(); const id = ev.game.gameId || ev.game.id;
+    if (!G || G.id !== id || G.over){ beep(660,.12); openGame(id); }
+  } else if (ev.type==='gameFinish'){ loadOngoing(); }
+  else if (ev.type==='challenge'){
+    const c = ev.challenge; if (c.challenger?.id === me.id) return; challenges.set(c.id, c); renderChallenges(); beep(880,.1); toast('New challenge from ' + c.challenger.name);
+  } else if (ev.type==='challengeCanceled' || ev.type==='challengeDeclined'){
+    const c = ev.challenge; challenges.delete(c.id); renderChallenges();
+    if (c.challenger?.id === me.id && ev.type==='challengeDeclined') { $('chOut').textContent = c.destUser?.name + ' declined.'; }
+  }
+}
+function renderChallenges(){
+  const box = $('incoming'); box.replaceChildren();
+  if (!challenges.size){ const p=document.createElement('p'); p.className='mute'; p.textContent='None right now. Challenges sent to you appear here live.'; box.append(p); return; }
+  for (const c of challenges.values()){
+    const it = document.createElement('div'); it.className='item';
+    const t = document.createElement('div'); t.className='t';
+    const b = document.createElement('b'); b.textContent = c.challenger.name + (c.challenger.rating ? ' ('+c.challenger.rating+')' : '');
+    const s = document.createElement('span'); s.className='mute'; s.textContent = [c.timeControl?.show || c.timeControl?.type, c.rated?'rated':'casual', c.variant?.name].filter(Boolean).join(' · ');
+    t.append(b,s);
+    const a = document.createElement('button'); a.className='pri'; a.textContent='Accept';
+    a.onclick = async () => { try { await post('/api/challenge/'+c.id+'/accept'); challenges.delete(c.id); renderChallenges(); } catch(e){ toast('Could not accept: '+e.message); } };
+    const d = document.createElement('button'); d.textContent='Decline';
+    d.onclick = async () => { try { await post('/api/challenge/'+c.id+'/decline'); } catch{} challenges.delete(c.id); renderChallenges(); };
+    it.append(t,a,d); box.append(it);
+  }
+}
+async function loadOngoing(){
+  const box = $('ongoing');
+  try {
+    const r = await api('/api/account/playing'); const j = await r.json(); box.replaceChildren();
+    if (!j.nowPlaying?.length){ const p=document.createElement('p'); p.className='mute'; p.textContent='No games in progress.'; box.append(p); return; }
+    for (const g of j.nowPlaying){
+      const it=document.createElement('div'); it.className='item';
+      const t=document.createElement('div'); t.className='t';
+      const b=document.createElement('b'); b.textContent='vs ' + (g.opponent?.username || (g.opponent?.ai ? 'Stockfish level '+g.opponent.ai : 'Opponent'));
+      const s=document.createElement('span'); s.className='mute'; s.textContent = [g.speed, g.color, g.isMyTurn ? 'your move' : 'their move'].join(' · ');
+      t.append(b,s);
+      const o=document.createElement('button'); o.className = g.isMyTurn ? 'pri' : ''; o.textContent='Open'; o.onclick=()=>openGame(g.gameId);
+      it.append(t,o); box.append(it);
+    }
+  } catch(e){ box.textContent = 'Could not load games.'; }
+}
+
+/* ---------- lobby actions ---------- */
+const POOLS = [[10,0],[10,5],[15,10],[30,0],[30,20],[5,5]];
+$('pool').innerHTML = POOLS.map(([t,i]) => `<button data-t="${t}" data-i="${i}">${t}+${i}<small>${t*60+i*40>=1500?'Classical':'Rapid'}</small></button>`).join('');
+$('pool').onclick = e => { const b = e.target.closest('button'); if (b) seek(+b.dataset.t, +b.dataset.i, b); };
+$('customSeekBtn').onclick = () => $('customSeek').classList.toggle('hidden');
+$('csGo').onclick = () => seek(+$('csTime').value, +$('csInc').value);
+async function seek(time, inc, btn){
+  if (seekCtl) stopSeek();
+  seekCtl = new AbortController(); const ctl = seekCtl;
+  document.querySelectorAll('#pool button').forEach(b => b.classList.toggle('on', b===btn));
+  $('seeking').classList.remove('hidden'); $('seekTxt').textContent = `Searching for a ${time}+${inc} opponent…`;
+  try {
+    await stream('/api/board/seek', ()=>{}, ctl, { method:'POST', body:new URLSearchParams({ rated: $('seekRated').checked, time, increment: inc, variant:'standard' }) });
+  } catch(e){ if (!ctl.signal.aborted) toast('Seek failed: ' + e.message, 6000); }
+  if (seekCtl === ctl) stopSeek();
+}
+function stopSeek(){ seekCtl?.abort(); seekCtl=null; $('seeking').classList.add('hidden'); document.querySelectorAll('#pool button').forEach(b=>b.classList.remove('on')); }
+$('cancelSeek').onclick = stopSeek;
+
+let aiLevel = 3;
+$('levels').innerHTML = [1,2,3,4,5,6,7,8].map(n=>`<button data-l="${n}" class="${n===aiLevel?'on':''}">${n}</button>`).join('');
+$('levels').onclick = e => { const b=e.target.closest('button'); if(!b) return; aiLevel=+b.dataset.l; $('levels').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); };
+let lastAi = null;
+async function playAi(p){
+  lastAi = p;
+  const params = { level:p.level, color:p.color, variant:'standard' };
+  if (+p.limit > 0){ params['clock.limit']=p.limit; params['clock.increment']=p.inc; }
+  try { const g = await post('/api/challenge/ai', params); openGame(g.id); }
+  catch(e){ toast('Could not start the game: '+e.message, 6000); }
+}
+$('aiGo').onclick = () => playAi({ level:aiLevel, limit:$('aiTime').value, inc:$('aiInc').value, color:$('aiColor').value });
+
+$('chGo').onclick = async () => {
+  const u = $('chUser').value.trim(); if (!u) return toast('Enter a username.');
+  $('chOut').textContent = 'Sending…';
+  try {
+    const c = await post('/api/challenge/'+encodeURIComponent(u), { rated:$('chRated').checked, 'clock.limit':Math.round($('chTime').value*60), 'clock.increment':$('chInc').value, color:$('chColor').value, variant:'standard' });
+    const ch = c.challenge || c; $('chOut').textContent = `Challenge sent to ${u}. The game opens here when they accept.`;
+  } catch(e){ $('chOut').textContent = 'Failed: '+e.message; }
+};
+
+/* ---------- game ---------- */
+const cg = Chessground($('board'), {
+  animation:{ duration:180 }, highlight:{ lastMove:true, check:true },
+  movable:{ free:false, showDests:true, events:{ after: onUserMove } },
+  premovable:{ enabled:true }, draggable:{ showGhost:true }, coordinates:true
+});
+// Redraw only when the board's width really changes, once per frame (avoids ResizeObserver loop errors)
+let lastW = 0, rzPending = false;
+const boardRO = new ResizeObserver(entries => {
+  const w = Math.round(entries[0].contentRect.width);
+  if (w === lastW || rzPending) return;
+  rzPending = true;
+  requestAnimationFrame(() => { rzPending = false; const now = Math.round($('board').clientWidth); if (now && now !== lastW) { lastW = now; cg.redrawAll(); } });
+});
+boardRO.observe($('board'));
+
+function sideName(p){ if (!p) return '?'; if (p.aiLevel) return 'Stockfish level '+p.aiLevel; return (p.title?p.title+' ':'') + (p.name || p.id || 'Anonymous'); }
+function fmt(ms){ if (ms==null) return '∞'; ms=Math.max(0,ms); const s=Math.floor(ms/1000), m=Math.floor(s/60); if (ms<10000) return `${m}:${String(s%60).padStart(2,'0')}.${Math.floor(ms%1000/100)}`; if (m>=60) return `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; return `${m}:${String(s%60).padStart(2,'0')}`; }
+
+async function openGame(id){
+  if (G?.ctl) G.ctl.abort();
+  G = { id, ctl:new AbortController(), color:'white', orient:'white', moves:[], initialFen:'startpos', over:false, chess:new Chess(), clock:null, sentPending:null };
+  $('chatLog').replaceChildren(); $('moves').replaceChildren(); $('result').classList.add('hidden'); $('offer').classList.add('hidden');
+  $('acts').classList.remove('hidden'); $('endActs').classList.add('hidden');
+  $('gLink').href = API+'/'+id; $('gInfo').textContent='Loading game…';
+  show('game'); cg.set({ fen:'start', lastMove:undefined, movable:{ color:undefined, dests:new Map() } });
+  const ctl = G.ctl;
+  try { await stream('/api/board/game/stream/'+id, msg => { if (G?.ctl===ctl) onGameMsg(msg); }, ctl); }
+  catch(e){ if (!ctl.signal.aborted){ toast('Game stream: '+e.message, 6000); $('gInfo').textContent = e.message; } }
+}
+
+function onGameMsg(m){
+  if (m.type==='gameFull'){
+    G.full = m; G.initialFen = m.initialFen || 'startpos';
+    G.color = m.white?.id === me.id ? 'white' : 'black'; G.orient = G.color;
+    const top = G.color==='white' ? m.black : m.white, bot = G.color==='white' ? m.white : m.black;
+    const nm = (el,p) => { const n = el.querySelector('.nm'); n.textContent = sideName(p); if (p?.rating){ const s=document.createElement('small'); s.textContent = p.rating + (p.provisional?'?':''); n.append(s); } };
+    nm($('topPl'), top); nm($('botPl'), bot);
+    const tc = m.clock ? `${m.clock.initial/60000}+${m.clock.increment/1000}` : (m.daysPerTurn ? m.daysPerTurn+' days/move' : 'Unlimited');
+    $('gInfo').textContent = [tc, m.rated?'Rated':'Casual', m.speed, m.variant?.name].filter(Boolean).join(' · ');
+    cg.set({ orientation:G.orient });
+    onState(m.state, true);
+  } else if (m.type==='gameState'){ onState(m); }
+  else if (m.type==='chatLine'){ if (m.room==='player') addChat(m.username, m.text); }
+  else if (m.type==='opponentGone'){ if (m.gone) toast(m.claimWinInSeconds!=null ? `Opponent left. You can claim victory in ${m.claimWinInSeconds}s.` : 'Opponent left the game.', 5000); if (m.gone && m.claimWinInSeconds===0) offerClaim(); }
+}
+
+function onState(s, first){
+  const moves = s.moves ? s.moves.split(' ') : [];
+  const prevLen = G.moves.length;
+  G.moves = moves; G.state = s;
+  const ch = new Chess(G.initialFen==='startpos' ? undefined : G.initialFen);
+  for (const u of moves){ try { ch.move({ from:u.slice(0,2), to:u.slice(2,4), promotion:u[4] }); } catch { console.warn('bad move', u); } }
+  G.chess = ch;
+  const last = moves.length ? [moves.at(-1).slice(0,2), moves.at(-1).slice(2,4)] : undefined;
+  const turn = ch.turn()==='w' ? 'white' : 'black';
+  G.over = s.status !== 'started' && s.status !== 'created';
+  const myTurn = !G.over && turn === G.color;
+  cg.set({ fen: ch.fen(), turnColor: turn, lastMove: last, check: ch.inCheck() ? turn : false,
+    movable:{ color: G.over ? undefined : G.color, dests: myTurn ? destsOf(ch) : new Map() } });
+  if (!first && moves.length > prevLen){ beep(ch.history({verbose:true}).at(-1)?.captured ? 300 : 520); }
+  if (myTurn) setTimeout(()=>cg.playPremove(), 0); else if (G.over) cg.cancelPremove();
+  // clocks
+  G.clock = (s.wtime!=null && G.full?.clock) ? { w:s.wtime, b:s.btime, at:performance.now() } : null;
+  renderMoves(ch); renderOffers(s); renderClocks();
+  if (G.over) endGame(s);
+}
+function destsOf(ch){ const d = new Map(); for (const m of ch.moves({ verbose:true })){ if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); } return d; }
+
+function renderMoves(ch){
+  const h = ch.history(); const box = $('moves'); box.replaceChildren();
+  const startBlack = G.initialFen !== 'startpos' && G.initialFen.split(' ')[1] === 'b';
+  const list = startBlack ? ['…', ...h] : h;
+  for (let i=0;i<list.length;i+=2){
+    const n=document.createElement('span'); n.className='n'; n.textContent=(i/2+1)+'.'; box.append(n);
+    for (const k of [i,i+1]){ const sp=document.createElement('span'); sp.textContent = list[k] || ''; if (k===list.length-1) sp.className='last'; box.append(sp); }
+  }
+  box.scrollTop = box.scrollHeight;
+}
+function renderOffers(s){
+  const opp = G.color==='white' ? 'b' : 'w';
+  const draw = s[opp+'draw'], tb = s[opp+'takeback'];
+  const o = $('offer'); o.classList.toggle('hidden', G.over || !(draw || tb));
+  if (draw){ $('offerTxt').textContent='Your opponent offers a draw.'; G.offerKind='draw'; }
+  else if (tb){ $('offerTxt').textContent='Your opponent asks for a takeback.'; G.offerKind='takeback'; }
+  const mine = G.color==='white' ? 'w' : 'b';
+  $('drawBtn').textContent = s[mine+'draw'] ? '½ Draw offered' : '½ Offer draw';
+  $('tbBtn').textContent = s[mine+'takeback'] ? '↶ Takeback asked' : '↶ Takeback';
+  $('resignBtn').textContent = G.moves.length < 2 ? '✕ Abort' : '⚑ Resign';
+}
+function renderClocks(){
+  if (!G) return;
+  const topC = $('topPl').querySelector('.clock'), botC = $('botPl').querySelector('.clock');
+  const flip = G.orient !== G.color; // board flipped manually
+  const topColor = (G.orient==='white') ? 'b' : 'w', botColor = topColor==='w' ? 'b' : 'w';
+  if (!G.clock){ topC.textContent = botC.textContent = (G.full?.daysPerTurn ? 'corr.' : '∞'); topC.className = botC.className = 'clock'; return; }
+  const turn = G.chess.turn();
+  const ticking = !G.over && G.moves.length >= 2;
+  const t = c => G.clock[c] - (ticking && turn===c ? performance.now()-G.clock.at : 0);
+  for (const [el,c] of [[topC,topColor],[botC,botColor]]){ const v=t(c); el.textContent = fmt(v); el.className = 'clock' + (ticking && turn===c ? ' run' : '') + (v<20000 && !G.over ? ' low' : ''); }
+}
+setInterval(renderClocks, 100);
+
+function onUserMove(orig, dest){
+  if (!G || G.over) return;
+  const p = G.chess.get(orig);
+  if (p?.type==='p' && (dest[1]==='8' || dest[1]==='1')){ askPromotion(orig, dest); return; }
+  sendMove(orig+dest);
+}
+function askPromotion(orig, dest){
+  const box = $('promo'); box.replaceChildren(); box.classList.remove('hidden');
+  for (const [r,name] of [['q','queen'],['r','rook'],['b','bishop'],['n','knight']]){
+    const b = document.createElement('button'); b.title = name; b.setAttribute('aria-label', 'Promote to '+name);
+    const pc = document.createElement('piece'); pc.className = name+' '+G.color; pc.style.cssText='position:static;display:block;width:100%;height:100%;';
+    const wrap = document.createElement('div'); wrap.className='cg-wrap'; wrap.style.cssText='width:100%;height:100%;background:none'; wrap.append(pc); b.append(wrap);
+    b.onclick = () => { box.classList.add('hidden'); sendMove(orig+dest+r); };
+    box.append(b);
+  }
+  const cancel = document.createElement('button'); cancel.textContent='✕'; cancel.style.cssText='width:12%;background:#555;color:#fff'; cancel.onclick=()=>{ box.classList.add('hidden'); onState(G.state); }; box.append(cancel);
+}
+async function sendMove(uci){
+  const gid = G.id;
+  try { await post(`/api/board/game/${gid}/move/${uci}`); }
+  catch(e){ toast('Move rejected: '+e.message); if (G?.id===gid) onState(G.state); }
+}
+
+function endGame(s){
+  stopSeek();
+  $('acts').classList.add('hidden'); $('endActs').classList.remove('hidden'); $('offer').classList.add('hidden');
+  const r = $('result'); r.classList.remove('hidden');
+  const W = s.winner; let txt;
+  if (s.status==='aborted') txt='Game aborted'; else if (!W) txt='½–½ Draw'; else txt = (W===G.color ? 'You won' : 'You lost') + (W==='white' ? ' · 1–0' : ' · 0–1');
+  $('resTxt').textContent = txt;
+  const why = { mate:'Checkmate', resign:'Resignation', outoftime:'Time out', timeout:'Opponent left', draw:'Agreed draw', stalemate:'Stalemate', aborted:'', noStart:'Game never started', cheat:'Cheat detected', variantEnd:'Variant ending' };
+  $('resWhy').textContent = why[s.status] ?? s.status;
+  $('againBtn').classList.toggle('hidden', !lastAi || !(G.full?.white?.aiLevel || G.full?.black?.aiLevel));
+  beep(440,.25);
+}
+function addChat(user, text){ const p=document.createElement('p'); const b=document.createElement('b'); b.textContent=user+': '; p.append(b, document.createTextNode(text)); $('chatLog').append(p); $('chatLog').scrollTop=1e9; }
+function offerClaim(){ $('offerTxt').textContent='Opponent left. Claim victory?'; G.offerKind='claim'; $('offer').classList.remove('hidden'); }
+
+// game buttons
+let resignArm = 0;
+$('resignBtn').onclick = async () => {
+  if (!G || G.over) return;
+  const abort = G.moves.length < 2;
+  if (!abort && Date.now() - resignArm > 3000){ resignArm = Date.now(); $('resignBtn').textContent = 'Click again to resign'; return; }
+  try { await post(`/api/board/game/${G.id}/${abort?'abort':'resign'}`); } catch(e){ toast(e.message); }
+};
+$('drawBtn').onclick = async () => { try { await post(`/api/board/game/${G.id}/draw/yes`); toast('Draw offered.'); } catch(e){ toast(e.message); } };
+$('tbBtn').onclick = async () => { try { await post(`/api/board/game/${G.id}/takeback/yes`); toast('Takeback requested.'); } catch(e){ toast(e.message); } };
+$('offerYes').onclick = async () => { const k=G.offerKind; try { await post(k==='claim' ? `/api/board/game/${G.id}/claim-victory` : `/api/board/game/${G.id}/${k}/yes`); } catch(e){ toast(e.message); } $('offer').classList.add('hidden'); };
+$('offerNo').onclick = async () => { const k=G.offerKind; if (k!=='claim') { try { await post(`/api/board/game/${G.id}/${k}/no`); } catch{} } $('offer').classList.add('hidden'); };
+$('flipBtn').onclick = () => { G.orient = G.orient==='white' ? 'black' : 'white'; cg.set({ orientation:G.orient }); const t=$('topPl'), b=$('botPl'); const tn=t.querySelector('.nm').cloneNode(true), bn=b.querySelector('.nm').cloneNode(true); t.querySelector('.nm').replaceWith(bn); b.querySelector('.nm').replaceWith(tn); renderClocks(); };
+$('backBtn').onclick = () => { show('lobby'); loadOngoing(); };
+$('againBtn').onclick = () => lastAi && playAi(lastAi);
+$('chatF').onsubmit = async e => { e.preventDefault(); const t=$('chatIn').value.trim(); if (!t||!G) return; $('chatIn').value=''; try { await post(`/api/board/game/${G.id}/chat`, { room:'player', text:t }); } catch(err){ toast('Chat failed: '+err.message); } };
+document.addEventListener('keydown', e => { if (e.key==='Escape') $('promo').classList.add('hidden'); });
+
+/* ---------- boot ---------- */
+(async () => {
+  const fresh = await finishOAuth().catch(e => { toast('Login failed: '+e.message); return false; });
+  const t = store.get('lichessToken');
+  if (t) connect(t); else show('login');
+})();
+</script>
+</body>
+</html>
