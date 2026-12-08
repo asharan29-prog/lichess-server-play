@@ -15,3 +15,8 @@ The board, clocks, chat and game controls run on this page; moves are sent strai
 ## Notes
 Lichess limits third-party apps (Board API) to rapid and classical for seeks against random opponents.
 Blitz works vs Stockfish and in direct challenges.
+
+## Use it as a local file
+Download `index.html`, open it in your browser and click **Log in with Lichess**. A Lichess window opens; approve once and the file
+logs in automatically every time you open it after that. (The login window hands back through `callback.html` on this site, so the
+GitHub Pages site must be switched on.)

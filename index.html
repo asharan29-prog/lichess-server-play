@@ -228,32 +228,59 @@ let actx; function beep(f=520, d=.06, v=.08){ try{ actx ||= new AudioContext(); 
 
 /* ---------- auth ---------- */
 const SCOPES = 'board:play challenge:read challenge:write';
-const CLIENT_ID = 'board-client-' + location.hostname.replace(/[^a-z0-9]/gi,'-');
-const redirectUri = () => location.origin + location.pathname;
+const CLIENT_ID = 'lichess-server-play';
+// Hosted helper page that receives Lichess's reply and hands the one-time code back to this page.
+// It lets the login work even when this page is opened as a local file.
+const CALLBACK_URL = 'https://asharan29-prog.github.io/lichess-server-play/callback.html';
+const isHttp = /^https?:$/.test(location.protocol);
+const redirectUri = () => isHttp ? location.origin + location.pathname : CALLBACK_URL;
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 
-if (!/^https?:$/.test(location.protocol)){
-  $('oauthBtn').disabled = true;
-  $('oauthNote').textContent = 'One-click login needs the page to be served over http(s) (e.g. GitHub Pages or a local server). Opened as a file, use a personal token below.';
-}
+if (!isHttp) $('oauthNote').textContent = 'A Lichess window opens. Approve once and this file logs in automatically from then on.';
+let popupLogin = null;
 $('oauthBtn').onclick = async () => {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const state = b64url(crypto.getRandomValues(new Uint8Array(12)));
-  try { sessionStorage.setItem('pkce', JSON.stringify({ verifier, state })); } catch {}
   const q = new URLSearchParams({ response_type:'code', client_id:CLIENT_ID, redirect_uri:redirectUri(), code_challenge_method:'S256', code_challenge:challenge, scope:SCOPES, state });
-  location.href = API + '/oauth?' + q;
+  if (isHttp){
+    try { sessionStorage.setItem('pkce', JSON.stringify({ verifier, state })); } catch {}
+    location.href = API + '/oauth?' + q;
+  } else {
+    // Local file: do the login in a popup; only a one-time code comes back, which is useless without our verifier
+    popupLogin = { verifier, state };
+    const w = window.open(API + '/oauth?' + q, 'lichessLogin', 'width=520,height=720');
+    if (!w) { toast('Your browser blocked the login window. Allow popups for this file and click again.', 7000); return; }
+    $('oauthNote').textContent = 'Waiting for you to approve in the Lichess window…';
+  }
 };
+window.addEventListener('message', async e => {
+  const d = e.data;
+  if (!popupLogin || !d || d.type !== 'lichess-oauth') return;
+  if (e.origin !== new URL(CALLBACK_URL).origin) return;
+  const saved = popupLogin; popupLogin = null;
+  if (d.error) { $('oauthNote').textContent = 'Login cancelled.'; return; }
+  if (d.state !== saved.state) { toast('Login state mismatch, please try again.'); return; }
+  const t = await exchangeCode(d.code, saved.verifier);
+  if (t) { store.set('lichessToken', t, true); connect(t); }
+});
+async function exchangeCode(code, verifier){
+  try {
+    const r = await fetch(API + '/api/token', { method:'POST', body: new URLSearchParams({ grant_type:'authorization_code', code, code_verifier:verifier, redirect_uri:redirectUri(), client_id:CLIENT_ID }) });
+    const j = await r.json().catch(()=>({}));
+    if (!j.access_token){ toast('Token exchange failed: ' + (j.error_description || j.error || r.status), 7000); return null; }
+    return j.access_token;
+  } catch(e){ toast('Token exchange failed: ' + e.message, 7000); return null; }
+}
 async function finishOAuth(){
   const p = new URLSearchParams(location.search); if (!p.get('code') && !p.get('error')) return false;
   history.replaceState(null, '', location.pathname);
   if (p.get('error')){ toast('Login cancelled: ' + p.get('error')); return false; }
   let saved = null; try { saved = JSON.parse(sessionStorage.getItem('pkce')); sessionStorage.removeItem('pkce'); } catch {}
   if (!saved || saved.state !== p.get('state')){ toast('Login state mismatch, please try again.'); return false; }
-  const r = await fetch(API + '/api/token', { method:'POST', body: new URLSearchParams({ grant_type:'authorization_code', code:p.get('code'), code_verifier:saved.verifier, redirect_uri:redirectUri(), client_id:CLIENT_ID }) });
-  const j = await r.json().catch(()=>({}));
-  if (!j.access_token){ toast('Token exchange failed: ' + (j.error_description || j.error || r.status)); return false; }
-  store.set('lichessToken', j.access_token, true); return true;
+  const t = await exchangeCode(p.get('code'), saved.verifier);
+  if (!t) return false;
+  store.set('lichessToken', t, true); return true;
 }
 $('tokBtn').onclick = () => { const t = $('tokIn').value.trim(); if (!t) return toast('Paste a token first.'); store.set('lichessToken', t, $('remember').checked); connect(t); };
 $('tokIn').onkeydown = e => { if (e.key==='Enter') $('tokBtn').click(); };
