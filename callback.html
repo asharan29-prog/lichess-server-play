@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SYxMkCyyWU5Q9sQYyNoZOUZjKAz76SNq+Bpx/iNDEo4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lichess login</title>
 <style>
@@ -26,7 +28,8 @@ a{color:#3692e7}
     msg.textContent = data.error ? 'Login cancelled. You can close this window.' : 'Logged in! This window will close.';
     setTimeout(() => window.close(), 800);
   } else {
-    msg.innerHTML = 'This page finishes logins started from the <a href="./">Lichess Board Client</a>. Go back to it and click "Log in with Lichess".';
+    const a = document.createElement('a'); a.href = './'; a.textContent = 'Lichess Board Client';
+    msg.replaceChildren('This page finishes logins started from the ', a, '. Go back to it and click "Log in with Lichess".');
   }
 }
 </script>

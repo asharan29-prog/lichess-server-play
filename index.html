@@ -7,9 +7,17 @@
 <meta name="description" content="Play chess instantly: Stockfish, Lichess puzzles and Lichess TV with no account, plus online games through the Lichess Board API.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.base.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.brown.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.cburnett.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'sha256-cyF7Ox9tipREkaJsZppEYyDfSXHqwSjiJ+kH1/kNuWA=' 'sha256-46Ukxqn+uUYo/UUNqXJ7NYaoyWZtlmhzDj96GBHPHpg=' 'sha256-Vd7Eg53rfFpwXQCJYpSZiSdHhPgvJz9DDuNBwv5i65E='; worker-src 'self' blob:; connect-src https://lichess.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<script>
+// Load board styles from this site; fall back to the CDN when opened as a local file.
+// Also refuse to run inside another site's frame (stops click-tricking).
+(function(){
+  if (window.top !== window.self) { try { window.top.location = window.location.href; } catch (e) {} document.documentElement.style.display = 'none'; return; }
+  var base = location.protocol === 'file:' ? 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/' : 'vendor/';
+  ['base','brown','cburnett'].forEach(function(n){ var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = base + 'chessground.' + n + '.css'; document.head.appendChild(l); });
+})();
+</script>
 <style>
 :root{--bg:#161512;--panel:#262421;--panel2:#302e2c;--line:#3d3a37;--ink:#e8e6e3;--mute:#9a9792;--acc:#629924;--acc2:#3692e7;--warn:#d64f00;--gold:#d59120}
 *{box-sizing:border-box;min-width:0}
@@ -276,8 +284,10 @@ main{max-width:1240px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,14px)}
 <div id="toast" class="hidden"></div>
 
 <script type="module">
-import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/+esm';
-import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm';
+let lcReadyResolve; window.lcReady = new Promise(r => lcReadyResolve = r);
+const LOCAL = location.protocol === 'file:';
+const { Chessground } = await import(LOCAL ? 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/dist/chessground.min.js' : './vendor/chessground.min.js');
+const { Chess } = await import(LOCAL ? 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js' : './vendor/chess.js');
 
 // This browser warning is harmless; keep it from surfacing as an uncaught error
 window.addEventListener('error', e => { if (String(e.message).includes('ResizeObserver loop')) { e.stopImmediatePropagation(); e.preventDefault(); } });
@@ -304,7 +314,8 @@ function show(view){
   window.dispatchEvent(new CustomEvent('lc-view', { detail: view }));
 }
 const onlineTab = () => document.querySelector('#tabs button.on')?.dataset.tab === 'online';
-window.lc = { show, toast, getToken: () => token, goOnline(){ show(token ? (G && !G.over ? 'game' : 'lobby') : 'login'); if (token) loadOngoing(); } };
+window.lc = { Chessground, Chess, show, toast, getToken: () => token, goOnline(){ show(token ? (G && !G.over ? 'game' : 'lobby') : 'login'); if (token) loadOngoing(); } };
+lcReadyResolve(window.lc);
 
 async function api(path, opts={}){
   const r = await fetch(API+path, { ...opts, headers:{ Authorization:'Bearer '+token, ...(opts.headers||{}) } });
@@ -672,13 +683,12 @@ document.addEventListener('keydown', e => { if (e.key==='Escape') $('promo').cla
 
 <script type="module">
 /* ===== Guest modes: play the computer, puzzles, Lichess TV — no account needed ===== */
-import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/+esm';
-import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm';
+const lc = await window.lcReady;
+const { Chessground, Chess } = lc;
 {
 const API = 'https://lichess.org';
-const SF_URL = 'https://cdn.jsdelivr.net/npm/stockfish@10.0.2/src/stockfish.asm.js';
+const SF_CDN = 'https://cdn.jsdelivr.net/npm/stockfish@10.0.2/src/stockfish.asm.js';
 const $ = id => document.getElementById(id);
-const lc = window.lc;
 const toast = (m, ms) => lc.toast(m, ms);
 const ls = { get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 let actx; function beep(f=520, d=.06, v=.08){ try{ actx ||= new AudioContext(); const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=f; g.gain.value=v; o.connect(g).connect(actx.destination); o.start(); g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime+d); o.stop(actx.currentTime+d); }catch{} }
@@ -715,8 +725,9 @@ function renderMoveList(box, ch){
 let sf = null, cur = null; const queue = [];
 function engine(){
   if (sf) return sf;
-  const blob = new Blob([`importScripts('${SF_URL}');`], { type:'application/javascript' });
-  sf = new Worker(URL.createObjectURL(blob));
+  // On the website the engine comes from this site; a local file has to fetch it from the CDN
+  if (location.protocol === 'file:') sf = new Worker(URL.createObjectURL(new Blob([`importScripts('${SF_CDN}');`], { type:'application/javascript' })));
+  else sf = new Worker(new URL('vendor/stockfish.asm.js', location.href));
   sf.onmessage = e => { const line = String(e.data); if (line.startsWith('bestmove') && cur){ const c=cur; cur=null; c.resolve(line.split(' ')[1]); nextJob(); } };
   sf.onerror = () => { toast('The chess engine failed to load. Check your internet connection and reload.', 7000); if (cur){ cur.resolve(null); cur=null; } };
   sf.postMessage('uci'); return sf;
