@@ -4,7 +4,7 @@ const { defineConfig } = require('playwright/test');
 module.exports = defineConfig({
   testDir: __dirname,
   testMatch: '*.spec.js',
-  outputDir: process.env.TEST_RESULTS || '../../.test-results',
+  outputDir: './results',
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: true,

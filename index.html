@@ -7,7 +7,7 @@
 <meta name="description" content="Play chess instantly: Stockfish, Lichess puzzles and Lichess TV with no account, plus online games through the Lichess Board API.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'sha256-cyF7Ox9tipREkaJsZppEYyDfSXHqwSjiJ+kH1/kNuWA=' 'sha256-46Ukxqn+uUYo/UUNqXJ7NYaoyWZtlmhzDj96GBHPHpg=' 'sha256-Vd7Eg53rfFpwXQCJYpSZiSdHhPgvJz9DDuNBwv5i65E='; worker-src 'self' blob:; connect-src https://lichess.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'sha256-cyF7Ox9tipREkaJsZppEYyDfSXHqwSjiJ+kH1/kNuWA=' 'sha256-Bm8F3Nn8DqgHyxWyhc6/K2Dgp8nJB3zoQ1jlTct+oqQ=' 'sha256-2V0gMtHtq1VRl3RFcgzNU89MkTvKZ+qiaIAQgplWgqE='; worker-src 'self' blob:; connect-src https://lichess.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <script>
 // Load board styles from this site; fall back to the CDN when opened as a local file.
@@ -72,7 +72,7 @@ main{max-width:1240px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,14px)}
   <p class="mute" id="oauthNote" style="margin:6px 0 0"></p>
   <div class="or">or use a personal token</div>
   <ol class="mute">
-    <li><a id="tokLink" href="https://lichess.org/account/oauth/token/create?scopes[]=board:play&scopes[]=challenge:read&scopes[]=challenge:write&description=Board+Client" target="_blank" rel="noopener">Create a token on Lichess</a> (the needed permissions are pre-ticked).</li>
+    <li><a id="tokLink" href="https://lichess.org/account/oauth/token/create?scopes[]=board:play&scopes[]=challenge:read&scopes[]=challenge:write&scopes[]=puzzle:read&description=Board+Client" target="_blank" rel="noopener">Create a token on Lichess</a> (the needed permissions are pre-ticked).</li>
     <li>Paste it below.</li>
   </ol>
   <div class="row"><input id="tokIn" type="password" placeholder="lip_xxxxxxxxxxxxxxxx" autocomplete="off"><button id="tokBtn" class="pri" style="flex:0 0 auto">Connect</button></div>
@@ -160,6 +160,8 @@ main{max-width:1240px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,14px)}
 #moves .n{color:var(--mute)}#moves span.last{background:var(--acc);color:#fff;border-radius:3px;padding:0 4px;justify-self:start}
 .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #offer{background:#3a2f12;border:1px solid var(--gold);border-radius:8px;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}#offer span{flex:1 1 140px}
+#note{background:#3a2115;border:1px solid var(--warn);border-radius:8px;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}#note span{flex:1 1 160px}
+#boardWrap.stale #board{opacity:.55}#boardWrap.stale .clock{opacity:.6;border-style:dashed}
 #result{background:var(--panel2);border:1px solid var(--acc);border-radius:8px;padding:14px;text-align:center}#result b{font-size:22px;display:block}
 #chat{display:flex;flex-direction:column;height:220px;background:var(--panel2);border-radius:8px;overflow:hidden}
 #chatLog{flex:1;overflow-y:auto;padding:8px 10px;font-size:14px}#chatLog p{margin:2px 0;overflow-wrap:anywhere}#chatLog b{color:var(--acc2)}
@@ -174,6 +176,7 @@ main{max-width:1240px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,14px)}
     </div>
   </div>
   <div id="side">
+    <div id="note" class="hidden" role="alert"><span id="noteTxt"></span><a id="noteLink" class="hidden" target="_blank" rel="noopener">Open on lichess.org</a><button class="pri hidden" id="noteYes"></button><button class="hidden" id="noteNo"></button></div>
     <div class="card" style="padding:14px;display:grid;gap:12px">
       <div id="gInfo"></div>
       <div id="moves"></div>
@@ -299,12 +302,11 @@ const store = {
   set(k,v,persist){ try { (persist ? localStorage : sessionStorage).setItem(k,v); } catch {} },
   del(k){ try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch {} }
 };
-let token = null, me = null, eventCtl = null, seekCtl = null;
-let G = null; // current game state
+let token = null, me = null, seekCtl = null;
+let G = null; // the game on the board
 
 /* ---------- helpers ---------- */
 function toast(msg, ms=3500){ const t=$('toast'); t.textContent=msg; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.add('hidden'),ms); }
-function setStatus(txt, cls){ const s=$('status'); s.className=cls||''; s.querySelector('span').textContent=txt; }
 const VIEWS = ['login','lobby','game','local','puzzle','tv'];
 function show(view){
   for (const v of VIEWS) $(v).classList.toggle('hidden', v!==view);
@@ -314,34 +316,120 @@ function show(view){
   window.dispatchEvent(new CustomEvent('lc-view', { detail: view }));
 }
 const onlineTab = () => document.querySelector('#tabs button.on')?.dataset.tab === 'online';
-window.lc = { Chessground, Chess, show, toast, getToken: () => token, goOnline(){ show(token ? (G && !G.over ? 'game' : 'lobby') : 'login'); if (token) loadOngoing(); } };
+const liveGame = () => !!G && !G.over && G.fast && !G.elsewhere; // a game with a running clock
+window.lc = { Chessground, Chess, show, toast, getToken: () => token, send: (...a) => send(...a), pauseLeft: () => pauseLeft(), liveGame,
+  goOnline(){ show(token ? (G && !G.over ? 'game' : 'lobby') : 'login'); if (token) loadOngoing(); } };
 lcReadyResolve(window.lc);
 
-async function api(path, opts={}){
-  const r = await fetch(API+path, { ...opts, headers:{ Authorization:'Bearer '+token, ...(opts.headers||{}) } });
-  if (r.status===401){ toast('Lichess rejected the token. Please log in again.'); logout(); throw new Error('unauthorized'); }
-  if (r.status===429){ toast('Lichess rate limit hit. Wait a minute and try again.', 6000); throw new Error('rate limited'); }
-  return r;
-}
-async function post(path, params){ const r = await api(path, { method:'POST', body: params ? new URLSearchParams(params) : undefined }); let j=null; try { j = await r.json(); } catch {} if (!r.ok) throw new Error((j && (j.error || JSON.stringify(j))) || ('HTTP '+r.status)); return j; }
+/* ---------- requests ---------- */
+// Every error says what happened in `kind`: pause (429), auth (401), refused (Lichess said no), server (5xx), timeout, network, stopped.
+const problem = (kind, text, status) => Object.assign(new Error(text), { kind, status });
 
-// Read an NDJSON stream line by line
-async function stream(path, onLine, ctl, opts={}){
-  const r = await api(path, { signal: ctl.signal, ...opts });
-  if (!r.ok){ let e=''; try{ e=(await r.json()).error; }catch{} throw new Error(e || ('HTTP '+r.status)); }
-  const reader = r.body.getReader(); const dec = new TextDecoder(); let buf='';
+// Lichess answers 429 when a page asks for too much, and then wants it quiet for a full minute, or longer if that was not enough.
+// The pause covers every request, is shared with the other tabs, and survives a reload.
+let pausedUntil = 0, pauses = 0;
+const pauseLeft = () => Math.max(0, Math.max(pausedUntil, +store.get('lcPausedUntil') || 0) - Date.now());
+const pauseText = () => `Lichess asked this page to pause. Try again in ${Math.ceil(pauseLeft()/1000)} s.`;
+function startPause(){
+  if (pauseLeft()) return;
+  pauses = Math.min(pauses+1, 4); pausedUntil = Date.now() + 60_000 * 2**(pauses-1) + 500;
+  store.set('lcPausedUntil', pausedUntil, true);
+}
+async function send(path, { method, form, auth = token, timeout = 12_000, read = r => r } = {}, ctl = new AbortController()){
+  if (pauseLeft()) throw problem('pause', pauseText(), 429);
+  let late = false; const timer = setTimeout(() => { late = true; ctl.abort(); }, timeout);
+  try {
+    const r = await fetch(API+path, { method: method || (form ? 'POST' : 'GET'), body: form && new URLSearchParams(form), signal: ctl.signal, headers: auth ? { Authorization:'Bearer '+auth } : {} });
+    if (r.status===429){ startPause(); throw problem('pause', pauseText(), 429); }
+    pauses = 0;
+    if (r.status===401 && auth){ if (auth===token) loginEnded(); throw problem('auth', 'Your Lichess login is no longer valid.', 401); }
+    return await read(r);
+  } catch(e){
+    if (e.kind) throw e;
+    throw late ? problem('timeout', 'Lichess did not answer.') : ctl.signal.aborted ? problem('stopped', 'Stopped.') : problem('network', 'No connection to Lichess.');
+  } finally { clearTimeout(timer); }
+}
+async function readJson(r){
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw problem(r.status>=500 ? 'server' : 'refused', (j && (typeof j.error==='string' ? j.error : JSON.stringify(j))) || 'Lichess answered with error '+r.status, r.status);
+  return j;
+}
+const get = path => send(path, { read:readJson });
+const post = (path, form, o) => send(path, { method:'POST', form, read:readJson, ...o });
+
+// Reads newline-separated JSON. Half a line left by a broken connection is dropped: the next connection starts with the full state again.
+async function readLines(r, onLine, heard = () => {}){
+  const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
   for(;;){
-    const { value, done } = await reader.read(); if (done) break;
-    buf += dec.decode(value, { stream:true });
-    let i; while ((i = buf.indexOf('\n')) >= 0){ const line = buf.slice(0,i).trim(); buf = buf.slice(i+1); if (line) { try { onLine(JSON.parse(line)); } catch(e){ console.error(e, line); } } }
+    const { value, done } = await reader.read(); if (done) return;
+    heard(); buf += dec.decode(value, { stream:true });
+    let i; while ((i = buf.indexOf('\n')) >= 0){ const line = buf.slice(0,i).trim(); buf = buf.slice(i+1); if (line) { try { onLine(JSON.parse(line)); } catch(e){ console.error(e); } } }
   }
+}
+
+/* ---------- streams that stay connected ---------- */
+// Lichess sends at least an empty line every 7 seconds. Much longer silence means the connection is dead, even if the browser has not noticed.
+const SILENCE = 16_000;
+const lines = new Set();
+class Line {
+  // onMessage(json), onChange(state), onClose(error or null when Lichess ended it): true = finished for good, a number = wait that long
+  constructor(path, o){ Object.assign(this, { path, max:8000, state:'connecting', since:Date.now(), tries:0, heardAt:0, askedAt:0 }, o); lines.add(this); this.connect(); }
+  set(state){ if (state!==this.state){ if ((state==='live') !== (this.state==='live')) this.since = Date.now(); this.state = state; } this.onChange?.(state); }
+  stop(){ this.stopped = true; lines.delete(this); clearTimeout(this.timer); this.ctl?.abort(); }
+  again(){ if (!this.stopped){ this.tries = 0; this.connect(); } }
+  // Something happened that may have cut the connection (sleep, network change, tab in front again)
+  check(){ const now = Date.now(); if (this.stopped || now-this.askedAt < 1000 || (this.state==='live' && now-this.heardAt < 9000)) return; this.again(); }
+  async connect(){
+    clearTimeout(this.timer); this.ctl?.abort();
+    const ctl = this.ctl = new AbortController(), mine = () => this.ctl===ctl && !this.stopped;
+    if (pauseLeft()){ this.set('paused'); this.timer = setTimeout(() => this.connect(), pauseLeft() + 200 + Math.random()*800); return; }
+    this.askedAt = Date.now(); let why = null, quiet = 0, opened = 0;
+    const heard = () => { this.heardAt = Date.now(); clearTimeout(quiet); quiet = setTimeout(() => ctl.abort(), SILENCE); };
+    try {
+      const r = await send(this.path, {}, ctl); if (!r.ok) await readJson(r);
+      if (!mine()) return;
+      opened = Date.now(); heard(); this.set('live');
+      await readLines(r, m => { if (mine()) this.onMessage(m); }, heard);
+    } catch(e){ why = e; } finally { clearTimeout(quiet); }
+    if (!mine()) return;
+    const verdict = this.onClose?.(why); if (verdict===true) return this.stop();
+    if (opened && Date.now()-opened > 20_000) this.tries = 0;
+    this.set(pauseLeft() ? 'paused' : 'lost');
+    const delay = Math.min(this.max, 400 * 2**this.tries++) * (.8 + Math.random()*.4);
+    this.timer = setTimeout(() => this.connect(), pauseLeft() || Math.max(delay, +verdict || 0));
+  }
+}
+let wakeUp = () => {};
+const nap = ms => new Promise(r => { wakeUp = r; setTimeout(r, ms); });
+function checkLines(){ wakeUp(); for (const l of lines) l.check(); }
+window.addEventListener('online', checkLines);
+window.addEventListener('offline', () => renderStatus());
+window.addEventListener('pageshow', e => { if (e.persisted) checkLines(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkLines(); askListener(); } });
+// A computer that slept: the wall clock jumped, or timers stood still
+let wall = Date.now(), mono = performance.now();
+setInterval(() => { const w = Date.now(), m = performance.now(); if (w-wall > 10_000 || Math.abs((w-wall)-(m-mono)) > 2000) checkLines(); wall = w; mono = m; }, 1000);
+
+/* ---------- several tabs ---------- */
+// Lichess allows one event stream per login, and ends the older stream when a game is opened twice. So the tabs share:
+// one tab listens and passes the events on, and a game runs in one tab until the player picks another one.
+const radio = 'BroadcastChannel' in window ? new BroadcastChannel('lichess-board-client') : null;
+const tell = m => { try { radio?.postMessage({ ...m, user:me?.id }); } catch {} };
+// how: 'try' = only if free, 'take' = now, from whoever has it, 'wait' = when it becomes free. Without lock support (a local file) a tab acts alone.
+function hold(name, how, { got, taken, lost }){
+  const ctl = new AbortController(); let free = null, freed = false, had = false;
+  const start = lock => { if (freed) return; if (lock===null) return taken?.(); had = true; try { got(); } catch(e){ console.error(e); } return new Promise(r => free = r); };
+  if (!navigator.locks) start({});
+  else navigator.locks.request('lichess-board-client:'+name, how==='take' ? { steal:true } : how==='try' ? { ifAvailable:true } : { signal:ctl.signal }, start)
+    .catch(() => { if (freed) return; if (had) { freed = true; lost?.(); } else start({}); });
+  return { free(){ if (freed) return; freed = true; free ? free() : ctl.abort(); } };
 }
 
 /* ---------- sound ---------- */
 let actx; function beep(f=520, d=.06, v=.08){ try{ actx ||= new AudioContext(); const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=f; g.gain.value=v; o.connect(g).connect(actx.destination); o.start(); g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime+d); o.stop(actx.currentTime+d); }catch{} }
 
 /* ---------- auth ---------- */
-const SCOPES = 'board:play challenge:read challenge:write';
+const SCOPES = 'board:play challenge:read challenge:write puzzle:read';
 const CLIENT_ID = 'lichess-server-play';
 // Hosted helper page that receives Lichess's reply and hands the one-time code back to this page.
 // It lets the login work even when this page is opened as a local file.
@@ -399,45 +487,128 @@ async function finishOAuth(){
 $('tokBtn').onclick = () => { const t = $('tokIn').value.trim(); if (!t) return toast('Paste a token first.'); store.set('lichessToken', t, $('remember').checked); connect(t); };
 $('tokIn').onkeydown = e => { if (e.key==='Enter') $('tokBtn').click(); };
 
+let connecting = 0, connectTries = 0;
 async function connect(t){
-  token = t; setStatus('Connecting…');
-  try {
-    const r = await api('/api/account'); if (!r.ok) throw new Error('HTTP '+r.status);
-    me = await r.json();
-    $('who').textContent = (me.title ? me.title+' ' : '') + me.username;
-    $('logoutBtn').classList.remove('hidden');
-    if (onlineTab()) show('lobby'); setStatus('Connected', 'on');
-    startEvents(); loadOngoing();
-  } catch(e){ if (e.message!=='unauthorized'){ setStatus('Error','err'); toast('Could not reach Lichess: '+e.message); if (onlineTab()) show('login'); } }
+  const run = ++connecting, stale = () => run!==connecting || token!==t;
+  token = t; me = null; $('logoutBtn').classList.remove('hidden'); renderStatus();
+  for (let n = connectTries = 0; !me; n++){ // keep trying: a player whose page loads during an outage may have a game running
+    try { const a = await get('/api/account'); if (stale()) return; me = a; }
+    catch(e){
+      if (stale() || e.kind==='auth') return;
+      if (e.kind==='refused') { renderStatus(e.message); return toast('Lichess refused the login: '+e.message, 8000); }
+      connectTries++; renderStatus(); await nap(pauseLeft() || Math.min(15_000, 1000 * 2**n)); if (stale()) return;
+    }
+  }
+  $('who').textContent = (me.title ? me.title+' ' : '') + me.username; $('oauthNote').textContent = isHttp ? '' : $('oauthNote').textContent;
+  if (onlineTab() && !(G && !G.over)) show('lobby');
+  startEvents(); loadOngoing();
 }
-function logout(){
-  if (token) fetch(API+'/api/token', { method:'DELETE', headers:{ Authorization:'Bearer '+token } }).catch(()=>{});
-  store.del('lichessToken'); token=null; me=null; eventCtl?.abort(); seekCtl?.abort(); G?.ctl?.abort(); G=null;
-  $('who').textContent=''; setStatus('Guest'); $('logoutBtn').classList.add('hidden'); if (onlineTab()) show('login');
+// Forgets the login on this page. `revoke` also ends it at Lichess.
+function signOut(revoke){
+  if (revoke && token) send('/api/token', { method:'DELETE' }).catch(() => {});
+  if (store.get('lichessToken')===token) store.del('lichessToken'); // another tab may have stored a newer login
+  token = null; me = null; connecting++; stopEvents(); stopSeek(); closeGame(); challenges.clear(); renderChallenges(); known.clear(); $('ongoing').replaceChildren();
+  $('who').textContent=''; $('logoutBtn').classList.add('hidden'); renderStatus(); if (onlineTab()) show('login');
 }
-$('logoutBtn').onclick = logout;
+// Lichess no longer accepts the login (it expired or was withdrawn)
+function loginEnded(){
+  const newer = store.get('lichessToken'), g = G && !G.over ? G.id : null;
+  if (newer && newer!==token) { closeGame(); return connect(newer); } // the player logged in again in another tab
+  signOut();
+  const n = $('oauthNote'); n.textContent = 'Lichess no longer accepts this login. Please log in again.';
+  if (g){ const a = document.createElement('a'); a.href = API+'/'+g; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'play on at lichess.org'; n.append(' Your game is still running: log in now, or ', a, '.'); show('login'); }
+  toast('Lichess no longer accepts this login. Please log in again.', 8000);
+}
+let logoutArm = 0;
+$('logoutBtn').onclick = () => {
+  if (G && !G.over && Date.now()-logoutArm > 5000){
+    logoutArm = Date.now(); $('logoutBtn').textContent = 'Game running. Log out anyway?'; toast('Your game keeps running after you log out, and you would lose on time.', 5000);
+    setTimeout(() => { $('logoutBtn').textContent = 'Log out'; }, 5000); return;
+  }
+  logoutArm = 0; $('logoutBtn').textContent = 'Log out'; signOut(true);
+};
+window.addEventListener('storage', e => { // logged in or out in another tab
+  if (e.key!=='lichessToken') return;
+  if (!e.newValue && token) signOut(); else if (e.newValue && e.newValue!==token) { closeGame(); connect(e.newValue); }
+});
+
+/* ---------- connection state in the header ---------- */
+function renderStatus(error){
+  const s = $('status'), g = G && !G.over && !G.elsewhere ? G.line : null, l = g && g.state!=='live' ? g : events.line || events;
+  const [text, cls] = !token ? ['Guest',''] : pauseLeft() ? [`Paused by Lichess, ${Math.ceil(pauseLeft()/1000)} s`,'err'] : error ? [error,'err'] : !navigator.onLine ? ['Offline','err']
+    : !me ? (connectTries ? ['No connection. Trying again…','err'] : ['Connecting…','']) : l.state==='live' ? ['Connected','on'] : l.state==='lost' && Date.now()-l.since > 1000 ? ['Reconnecting…','err'] : [s.lastChild.textContent, s.className];
+  if (s.className!==cls) s.className = cls; if (s.lastChild.textContent!==text) s.lastChild.textContent = text;
+}
 
 /* ---------- event stream ---------- */
-const challenges = new Map();
-function startEvents(){
-  eventCtl?.abort(); eventCtl = new AbortController(); const ctl = eventCtl;
-  stream('/api/stream/event', onEvent, ctl).then(()=>{ throw new Error('stream closed'); }).catch(e => {
-    if (ctl.signal.aborted || !token) return;
-    setStatus('Reconnecting…','err'); setTimeout(()=>{ if (token && eventCtl===ctl) startEvents(); }, 5000);
+const challenges = new Map(), known = new Map(), finished = new Set();
+const events = { line:null, lock:null, state:'connecting', since:Date.now() }; // state: what the listening tab last said, when that is another tab
+function startEvents(){ stopEvents(); listenWhen('wait'); askListener(); }
+function stopEvents(){ events.line?.stop(); events.line = null; events.lock?.free(); events.lock = null; events.state = 'connecting'; events.since = Date.now(); }
+function listenWhen(how){
+  events.lock?.free();
+  events.lock = hold('events:'+me.id, how, {
+    got(){
+      let ended = 0; const line = events.line = new Line('/api/stream/event', {
+        max:30_000, onMessage: ev => { tell({ t:'event', ev }); onEvent(ev); }, onChange(state){ renderStatus(); tell({ t:'state', state }); },
+        // Lichess itself ends this stream only when the same login opens another one (another browser or computer). Then do not fight over it.
+        onClose: why => { if (why?.kind==='auth') return true; if (why) return; ended = Date.now()-line.since > 120_000 ? 1 : ended+1; return Math.min(60_000, 2500 * 2**ended); }
+      });
+    },
+    lost(){ events.line?.stop(); events.line = null; listenWhen('wait'); } // a tab in front took over from this one
   });
-  setStatus('Connected','on');
 }
+// A tab that does not listen itself makes sure that somebody does
+let listenerSeen = 0;
+function askListener(){
+  if (!me || events.line) return; const asked = Date.now(); tell({ t:'hello' });
+  setTimeout(() => { if (me && !events.line && listenerSeen < asked && !document.hidden) listenWhen('take'); }, 1500);
+}
+if (radio) radio.onmessage = ({ data:m }) => {
+  if (!me || m.user!==me.id) return;
+  if (m.t==='hello' && events.line) { tell({ t:'state', state:events.line.state }); tell({ t:'challenges', list:[...challenges.values()] }); }
+  else if (m.t==='state') { listenerSeen = Date.now(); if (events.state!==m.state) { events.state = m.state; events.since = Date.now(); } renderStatus(); }
+  else if (m.t==='challenges') { for (const c of m.list) challenges.set(c.id, c); renderChallenges(); }
+  else if (m.t==='event') { listenerSeen = Date.now(); onEvent(m.ev); }
+  else if (m.t==='answered') { challenges.delete(m.id); renderChallenges(); }
+};
 function onEvent(ev){
-  if (ev.type==='gameStart'){
-    stopSeek(); const id = ev.game.gameId || ev.game.id;
-    if (!G || G.id !== id || G.over){ beep(660,.12); openGame(id); }
-  } else if (ev.type==='gameFinish'){ loadOngoing(); }
+  if (ev.type==='gameStart') gameStarted(ev.game);
+  else if (ev.type==='gameFinish'){ const id = ev.game?.gameId || ev.game?.id; finished.add(id); setTimeout(() => { if (G?.id===id && !G.over) G.line?.again(); }, 1500); loadOngoing(); }
   else if (ev.type==='challenge'){
-    const c = ev.challenge; if (c.challenger?.id === me.id) return; challenges.set(c.id, c); renderChallenges(); beep(880,.1); toast('New challenge from ' + c.challenger.name);
+    const c = ev.challenge; if (c.challenger?.id === me.id) return; const isNew = !challenges.has(c.id); challenges.set(c.id, c); renderChallenges();
+    if (isNew) { beep(880,.1); toast('New challenge from ' + (c.challenger?.name || 'somebody')); }
   } else if (ev.type==='challengeCanceled' || ev.type==='challengeDeclined'){
     const c = ev.challenge; challenges.delete(c.id); renderChallenges();
     if (c.challenger?.id === me.id && ev.type==='challengeDeclined') { $('chOut').textContent = c.destUser?.name + ' declined.'; }
   }
+}
+
+/* ---------- which game is on the board ---------- */
+// chess.js knows only standard rules. In these variants every legal move is a standard one; in the others the board would show wrong positions.
+const PLAYABLE = ['standard','fromPosition','kingOfTheHill','threeCheck'];
+const canPlay = (variant, fen) => {
+  if (!PLAYABLE.includes(variant || 'standard')) return false;
+  if (!fen || fen==='startpos') return true;
+  try { // castling rights with the king or rook elsewhere mean Chess960 rules
+    const c = new Chess(fen), at = (sq, t, col) => { const p = c.get(sq); return p?.type===t && p.color===col; };
+    return [...fen.split(' ')[2] || '-'].every(r => r==='-' || (r==='K' && at('e1','k','w') && at('h1','r','w')) || (r==='Q' && at('e1','k','w') && at('a1','r','w')) || (r==='k' && at('e8','k','b') && at('h8','r','b')) || (r==='q' && at('e8','k','b') && at('a8','r','b')));
+  } catch { return false; }
+};
+// Lichess repeats all running games whenever the event stream opens, so only a game not seen before counts as started.
+let fresh = [], freshTimer = 0, relist = false;
+function gameStarted(info, listed){
+  const id = info.gameId || info.id; if (!id || known.has(id) || finished.has(id)) return;
+  known.set(id, info); fresh.push(info); if (!listed) relist = true; clearTimeout(freshTimer); freshTimer = setTimeout(openFresh, document.hidden ? 700 : 120); // a tab in front goes first
+}
+function openFresh(){
+  const list = fresh.filter(g => !finished.has(g.gameId || g.id)); fresh = []; if (!list.length || !token) return; if (relist) loadOngoing(); relist = false;
+  const odd = list.find(g => !canPlay(g.variant?.key)); if (odd) { beep(660,.12); toast(`Your ${odd.variant.name} game has started. This board cannot play ${odd.variant.name}: open it on Lichess from your ongoing games.`, 15_000); }
+  const urgency = g => (g.isMyTurn ? 0 : 1e6) + (g.secondsLeft ?? 1e5);
+  const next = list.filter(g => canPlay(g.variant?.key) && g.speed!=='correspondence' && (g.gameId || g.id)!==G?.id).sort((a,b) => urgency(a)-urgency(b))[0]; if (!next) return;
+  const id = next.gameId || next.id;
+  if (liveGame()) { G.next = { id, who:next.opponent?.username || 'somebody' }; beep(660,.12); return renderNote(); } // never jump out of a running game
+  const lock = hold('game:'+id, 'try', { got(){ stopSeek(); beep(660,.12); openGame(id, lock); }, taken: loadOngoing, lost: () => movedAway(id) });
 }
 function renderChallenges(){
   const box = $('incoming'); box.replaceChildren();
@@ -445,31 +616,42 @@ function renderChallenges(){
   for (const c of challenges.values()){
     const it = document.createElement('div'); it.className='item';
     const t = document.createElement('div'); t.className='t';
-    const b = document.createElement('b'); b.textContent = c.challenger.name + (c.challenger.rating ? ' ('+c.challenger.rating+')' : '');
+    const b = document.createElement('b'); b.textContent = (c.challenger?.name || 'Anonymous') + (c.challenger?.rating ? ' ('+c.challenger.rating+')' : '');
     const s = document.createElement('span'); s.className='mute'; s.textContent = [c.timeControl?.show || c.timeControl?.type, c.rated?'rated':'casual', c.variant?.name].filter(Boolean).join(' · ');
-    t.append(b,s);
-    const a = document.createElement('button'); a.className='pri'; a.textContent='Accept';
-    a.onclick = async () => { try { await post('/api/challenge/'+c.id+'/accept'); challenges.delete(c.id); renderChallenges(); } catch(e){ toast('Could not accept: '+e.message); } };
+    t.append(b,s); it.append(t);
+    const gone = () => { challenges.delete(c.id); renderChallenges(); tell({ t:'answered', id:c.id }); }, able = canPlay(c.variant?.key, c.initialFen);
+    if (able){
+      const a = document.createElement('button'); a.className='pri'; a.textContent='Accept';
+      a.onclick = async () => { a.disabled = true; try { await post('/api/challenge/'+c.id+'/accept'); gone(); if (canPlay(c.variant?.key, c.initialFen) && !liveGame()) openGame(c.id); } catch(e){ a.disabled = false; toast('Could not accept: '+e.message, 6000); } };
+      it.append(a);
+    } else {
+      s.textContent += '. This board cannot play it correctly.';
+      const a = document.createElement('a'); a.href = API+'/'+c.id; a.target='_blank'; a.rel='noopener'; a.textContent='Open on Lichess'; it.append(a);
+    }
     const d = document.createElement('button'); d.textContent='Decline';
-    d.onclick = async () => { try { await post('/api/challenge/'+c.id+'/decline'); } catch{} challenges.delete(c.id); renderChallenges(); };
-    it.append(t,a,d); box.append(it);
+    d.onclick = async () => { d.disabled = true; try { await post('/api/challenge/'+c.id+'/decline', able ? undefined : { reason:'variant' }); gone(); } catch(e){ d.disabled = false; if (e.kind==='refused') gone(); else toast('Could not decline: '+e.message, 6000); } };
+    it.append(d); box.append(it);
   }
 }
 async function loadOngoing(){
-  const box = $('ongoing');
-  try {
-    const r = await api('/api/account/playing'); const j = await r.json(); box.replaceChildren();
-    if (!j.nowPlaying?.length){ const p=document.createElement('p'); p.className='mute'; p.textContent='No games in progress.'; box.append(p); return; }
-    for (const g of j.nowPlaying){
-      const it=document.createElement('div'); it.className='item';
-      const t=document.createElement('div'); t.className='t';
-      const b=document.createElement('b'); b.textContent='vs ' + (g.opponent?.username || (g.opponent?.ai ? 'Stockfish level '+g.opponent.ai : 'Opponent'));
-      const s=document.createElement('span'); s.className='mute'; s.textContent = [g.speed, g.color, g.isMyTurn ? 'your move' : 'their move'].join(' · ');
-      t.append(b,s);
-      const o=document.createElement('button'); o.className = g.isMyTurn ? 'pri' : ''; o.textContent='Open'; o.onclick=()=>openGame(g.gameId);
-      it.append(t,o); box.append(it);
-    }
-  } catch(e){ box.textContent = 'Could not load games.'; }
+  const box = $('ongoing'), who = me; if (!who) return;
+  let j; try { j = await get('/api/account/playing'); } catch(e){ if (me===who && !box.querySelector('.item')) box.textContent = 'Could not load games. ' + e.message; return; }
+  if (me!==who) return;
+  const mine = (j.nowPlaying || []).filter(g => !finished.has(g.gameId)); mine.forEach(g => gameStarted(g, true)); // finds games whose start event was missed
+  const held = await navigator.locks?.query().then(q => q.held.map(l => l.name)).catch(() => []) || [];
+  box.replaceChildren();
+  if (!mine.length){ const p=document.createElement('p'); p.className='mute'; p.textContent='No games in progress.'; box.append(p); return; }
+  for (const g of mine){
+    const able = canPlay(g.variant?.key), away = G?.id!==g.gameId && held.includes('lichess-board-client:game:'+g.gameId);
+    const it=document.createElement('div'); it.className='item';
+    const t=document.createElement('div'); t.className='t';
+    const b=document.createElement('b'); b.textContent='vs ' + (g.opponent?.username || (g.opponent?.ai ? 'Stockfish level '+g.opponent.ai : 'Opponent'));
+    const s=document.createElement('span'); s.className='mute'; s.textContent = [g.variant && g.variant.key!=='standard' ? g.variant.name : '', g.speed, g.color, g.isMyTurn ? 'your move' : 'their move', away ? 'open in another tab' : ''].filter(Boolean).join(' · ');
+    t.append(b,s); it.append(t);
+    if (able){ const o=document.createElement('button'); o.className = g.isMyTurn ? 'pri' : ''; o.textContent = away ? 'Play here' : 'Open'; o.onclick=()=>openGame(g.gameId); it.append(o); }
+    else { const a=document.createElement('a'); a.href=API+'/'+g.gameId; a.target='_blank'; a.rel='noopener'; a.textContent='Open on Lichess'; it.append(a); }
+    box.append(it);
+  }
 }
 
 /* ---------- lobby actions ---------- */
@@ -479,12 +661,14 @@ $('pool').onclick = e => { const b = e.target.closest('button'); if (b) seek(+b.
 $('customSeekBtn').onclick = () => $('customSeek').classList.toggle('hidden');
 $('csGo').onclick = () => seek(+$('csTime').value, +$('csInc').value);
 async function seek(time, inc, btn){
-  if (seekCtl) stopSeek();
-  seekCtl = new AbortController(); const ctl = seekCtl;
+  stopSeek(); const ctl = seekCtl = new AbortController();
   document.querySelectorAll('#pool button').forEach(b => b.classList.toggle('on', b===btn));
   $('seeking').classList.remove('hidden'); $('seekTxt').textContent = `Searching for a ${time}+${inc} opponent…`;
   try {
-    await stream('/api/board/seek', ()=>{}, ctl, { method:'POST', body:new URLSearchParams({ rated: $('seekRated').checked, time, increment: inc, variant:'standard' }) });
+    const r = await send('/api/board/seek', { form:{ rated: $('seekRated').checked, time, increment: inc, variant:'standard' } }, ctl);
+    if (!r.ok) await readJson(r);
+    await readLines(r, () => {}).catch(() => { throw problem('network', 'the connection was lost, so the search has ended.'); });
+    setTimeout(loadOngoing, 1500); // Lichess ends the search when it found an opponent. Look for the game even if its start event got lost.
   } catch(e){ if (!ctl.signal.aborted) toast('Seek failed: ' + e.message, 6000); }
   if (seekCtl === ctl) stopSeek();
 }
@@ -499,7 +683,7 @@ async function playAi(p){
   lastAi = p;
   const params = { level:p.level, color:p.color, variant:'standard' };
   if (+p.limit > 0){ params['clock.limit']=p.limit; params['clock.increment']=p.inc; }
-  try { const g = await post('/api/challenge/ai', params); openGame(g.id); }
+  try { const g = await post('/api/challenge/ai', params); stopSeek(); openGame(g.id); }
   catch(e){ toast('Could not start the game: '+e.message, 6000); }
 }
 $('aiGo').onclick = () => playAi({ level:aiLevel, limit:$('aiTime').value, inc:$('aiInc').value, color:$('aiColor').value });
@@ -517,7 +701,7 @@ $('chGo').onclick = async () => {
 const cg = Chessground($('board'), {
   animation:{ duration:180 }, highlight:{ lastMove:true, check:true },
   movable:{ free:false, showDests:true, events:{ after: onUserMove } },
-  premovable:{ enabled:true }, draggable:{ showGhost:true }, coordinates:true
+  premovable:{ enabled:true, events:{ set(){ if (G) G.premoveAt = G.shown + 1; } } }, draggable:{ showGhost:true }, coordinates:true
 });
 // Redraw only when the board's width really changes, once per frame (avoids ResizeObserver loop errors)
 let lastW = 0, rzPending = false;
@@ -532,55 +716,100 @@ boardRO.observe($('board'));
 function sideName(p){ if (!p) return '?'; if (p.aiLevel) return 'Stockfish level '+p.aiLevel; return (p.title?p.title+' ':'') + (p.name || p.id || 'Anonymous'); }
 function fmt(ms){ if (ms==null) return '∞'; ms=Math.max(0,ms); const s=Math.floor(ms/1000), m=Math.floor(s/60); if (ms<10000) return `${m}:${String(s%60).padStart(2,'0')}.${Math.floor(ms%1000/100)}`; if (m>=60) return `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; return `${m}:${String(s%60).padStart(2,'0')}`; }
 
-async function openGame(id){
-  if (G?.ctl) G.ctl.abort();
-  G = { id, ctl:new AbortController(), color:'white', orient:'white', moves:[], initialFen:'startpos', over:false, chess:new Chess(), clock:null, sentPending:null };
+/* The board always shows what Lichess last said (G.moves), plus at most one move of the player that is on its way (G.sent). */
+function closeGame(){ G?.line?.stop(); G?.lock?.free(); closePromo(); cg.cancelMove(); G = null; }
+function openGame(id, lock){
+  closeGame(); known.set(id, known.get(id) || {});
+  const g = G = { id, color:'white', orient:'white', moves:[], uci:[], initialFen:'startpos', over:false, chess:new Chess(), clock:null, sent:null };
   $('chatLog').replaceChildren(); $('moves').replaceChildren(); $('result').classList.add('hidden'); $('offer').classList.add('hidden');
   $('acts').classList.remove('hidden'); $('endActs').classList.add('hidden');
   $('gLink').href = API+'/'+id; $('gInfo').textContent='Loading game…';
-  show('game'); cg.set({ fen:'start', lastMove:undefined, movable:{ color:undefined, dests:new Map() } });
-  const ctl = G.ctl;
-  try { await stream('/api/board/game/stream/'+id, msg => { if (G?.ctl===ctl) onGameMsg(msg); }, ctl); }
-  catch(e){ if (!ctl.signal.aborted){ toast('Game stream: '+e.message, 6000); $('gInfo').textContent = e.message; } }
+  show('game'); cg.set({ fen:'start', lastMove:undefined, check:false, movable:{ color:undefined, dests:new Map() } }); cg.setAutoShapes([]);
+  if (lock) { g.lock = lock; follow(g); } else g.lock = hold('game:'+id, 'take', { got: () => follow(g), lost: () => movedAway(id) });
+  renderNote();
+}
+function follow(g){
+  if (G!==g || g.over) return;
+  g.elsewhere = false; let missing = 0;
+  g.line = new Line('/api/board/game/stream/'+g.id, {
+    onMessage: m => { if (G===g) onGameMsg(m); }, onChange(){ if (G===g) { renderStatus(); renderNote(); } },
+    onClose(why){
+      if (g.over || why?.kind==='auth') return true; // Lichess ends the stream together with the game
+      if (why?.status===404 && ++missing >= 3){ g.gone = true; renderNote(); return true; }
+    }
+  });
+}
+// The player opened this game in another tab. It comes back here when that tab lets go of it, or on request.
+function movedAway(id){
+  const g = G; if (g?.id!==id || g.over) return;
+  g.line?.stop(); g.elsewhere = true; g.sent = null; closePromo(); cg.cancelPremove();
+  g.lock = hold('game:'+id, 'wait', { got: () => follow(g), lost: () => movedAway(id) });
+  draw(); renderNote(); renderStatus();
 }
 
 function onGameMsg(m){
+  const g = G;
   if (m.type==='gameFull'){
-    G.full = m; G.initialFen = m.initialFen || 'startpos';
-    G.color = m.white?.id === me.id ? 'white' : 'black'; G.orient = G.color;
-    const top = G.color==='white' ? m.black : m.white, bot = G.color==='white' ? m.white : m.black;
-    const nm = (el,p) => { const n = el.querySelector('.nm'); n.textContent = sideName(p); if (p?.rating){ const s=document.createElement('small'); s.textContent = p.rating + (p.provisional?'?':''); n.append(s); } };
-    nm($('topPl'), top); nm($('botPl'), bot);
+    if (!canPlay(m.variant?.key, m.initialFen)){ g.odd = m.variant?.name || 'this variant'; g.line.stop(); $('gInfo').textContent = g.odd; return renderNote(); }
+    const again = !!g.full; g.full = m; g.initialFen = m.initialFen || 'startpos'; g.fast = !!m.clock;
+    g.color = m.white?.id === me.id ? 'white' : 'black'; if (!again) g.orient = g.color;
     const tc = m.clock ? `${m.clock.initial/60000}+${m.clock.increment/1000}` : (m.daysPerTurn ? m.daysPerTurn+' days/move' : 'Unlimited');
     $('gInfo').textContent = [tc, m.rated?'Rated':'Casual', m.speed, m.variant?.name].filter(Boolean).join(' · ');
-    cg.set({ orientation:G.orient });
-    onState(m.state, true);
+    if (!again) cg.set({ orientation:g.orient });
+    renderPlayers(); onState(m.state, true);
   } else if (m.type==='gameState'){ onState(m); }
   else if (m.type==='chatLine'){ if (m.room==='player') addChat(m.username, m.text); }
-  else if (m.type==='opponentGone'){ if (m.gone) toast(m.claimWinInSeconds!=null ? `Opponent left. You can claim victory in ${m.claimWinInSeconds}s.` : 'Opponent left the game.', 5000); if (m.gone && m.claimWinInSeconds===0) offerClaim(); }
+  else if (m.type==='opponentGone'){ g.claimAt = m.gone && m.claimWinInSeconds!=null ? Date.now() + m.claimWinInSeconds*1000 : null; if (m.gone && g.claimAt===null) toast('Opponent left the game.', 5000); renderOffers(); }
 }
+function renderPlayers(){
+  const f = G.full, top = G.orient==='white' ? f.black : f.white, bot = G.orient==='white' ? f.white : f.black;
+  for (const [el,p] of [[$('topPl'),top],[$('botPl'),bot]]){ const n = el.querySelector('.nm'); n.textContent = sideName(p); if (p?.rating){ const s=document.createElement('small'); s.textContent = p.rating + (p.provisional?'?':''); n.append(s); } }
+}
+// Plays a move in Lichess's notation, which may write castling as "king takes own rook" (e1h1)
+function playUci(ch, uci){
+  const from = uci.slice(0,2); let to = uci.slice(2,4); const k = ch.get(from), r = ch.get(to);
+  if (k?.type==='k' && r?.type==='r' && r.color===k.color) to = (to[0] > from[0] ? 'g' : 'c') + to[1];
+  return ch.move({ from, to, promotion:uci[4] });
+}
+const plain = m => m.from + m.to + (m.promotion || '');
 
-function onState(s, first){
-  const moves = s.moves ? s.moves.split(' ') : [];
-  const prevLen = G.moves.length;
-  G.moves = moves; G.state = s;
-  const ch = new Chess(G.initialFen==='startpos' ? undefined : G.initialFen);
-  for (const u of moves){ try { ch.move({ from:u.slice(0,2), to:u.slice(2,4), promotion:u[4] }); } catch { console.warn('bad move', u); } }
-  G.chess = ch;
-  const last = moves.length ? [moves.at(-1).slice(0,2), moves.at(-1).slice(2,4)] : undefined;
-  const turn = ch.turn()==='w' ? 'white' : 'black';
-  G.over = s.status !== 'started' && s.status !== 'created';
-  const myTurn = !G.over && turn === G.color;
-  cg.set({ fen: ch.fen(), turnColor: turn, lastMove: last, check: ch.inCheck() ? turn : false,
-    movable:{ color: G.over ? undefined : G.color, dests: myTurn ? destsOf(ch) : new Map() } });
-  if (!first && moves.length > prevLen){ beep(ch.history({verbose:true}).at(-1)?.captured ? 300 : 520); }
-  if (myTurn) setTimeout(()=>cg.playPremove(), 0); else if (G.over) cg.cancelPremove();
-  // clocks
-  G.clock = (s.wtime!=null && G.full?.clock) ? { w:s.wtime, b:s.btime, at:performance.now() } : null;
-  renderMoves(ch); renderOffers(s); renderClocks();
-  if (G.over) endGame(s);
+// `full`: first message of a connection, so it is the true state right now and settles whether a doubtful move arrived
+function onState(s, full){
+  const g = G, moves = s.moves ? s.moves.split(' ') : [], before = g.moves, longer = before.every((m,i) => m===moves[i]);
+  if (!full && !longer && moves.length < before.length && !(g.state?.wtakeback || g.state?.btakeback)) return g.line.again(); // an old message: ask for the current state
+  if (!longer || !g.state){ g.chess = new Chess(g.initialFen==='startpos' ? undefined : g.initialFen); g.uci = []; }
+  try { for (const u of moves.slice(g.uci.length)) g.uci.push(plain(playUci(g.chess, u))); }
+  catch { g.lost = true; g.sent = null; cg.cancelPremove(); cg.set({ movable:{ color:undefined, dests:new Map() } }); return renderNote(); }
+  const first = !g.state, grown = moves.length - before.length;
+  g.moves = moves; g.state = s; g.over = s.status!=='started' && s.status!=='created';
+  g.clock = (s.wtime!=null && g.full?.clock) ? { w:s.wtime, b:s.btime, at:performance.now() } : null;
+  if (!longer) cg.cancelPremove(); // a takeback: the premove was meant for another position
+  if (grown || g.over) closePromo();
+  if (grown) g.claimAt = null;
+  const p = g.sent;
+  if (p && (g.over || moves.length!==p.ply)){
+    g.sent = null; if (!g.over && moves.length > p.ply && g.uci[p.ply]!==p.uci) toast('A different move was played from another window.', 6000);
+  } else if (p?.status==='checking' && full) notSent(p);
+  if (!first && grown > 0) beep(g.chess.history({ verbose:true }).at(-1)?.captured ? 300 : 520);
+  draw(); renderMoves(g.chess); renderOffers(); renderClocks(); renderNote();
+  if (g.over) return endGame(s);
+  // Play the premove only in the position it was made for: right after the opponent's answer
+  if (toMove(g)===g.color && !g.sent){ if (moves.length===g.premoveAt) setTimeout(() => { if (G===g && !g.sent && g.moves.length===g.premoveAt) cg.playPremove(); }, 0); else if (!first) cg.cancelPremove(); }
 }
-function destsOf(ch){ const d = new Map(); for (const m of ch.moves({ verbose:true })){ if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); } return d; }
+const toMove = g => g.chess.turn()==='w' ? 'white' : 'black';
+function draw(){
+  const g = G; if (!g?.state) return; if (g.promo) return; // keep the pawn on the last rank while the player chooses a piece
+  let ch = g.chess, last = ch.history({ verbose:true }).at(-1);
+  const p = g.sent && g.sent.status!=='failed' ? g.sent : null;
+  if (p){ ch = new Chess(ch.fen()); last = playUci(ch, p.uci); }
+  const turn = ch.turn()==='w' ? 'white' : 'black', may = !g.over && !p && !g.elsewhere && turn===g.color;
+  g.shown = g.moves.length + (p ? 1 : 0);
+  cg.set({ fen: ch.fen(), turnColor: turn, lastMove: last ? [last.from, last.to] : undefined, check: ch.inCheck() ? turn : false,
+    movable:{ color: g.over || g.elsewhere ? undefined : g.color, dests: may ? destsOf(ch) : new Map() } });
+  cg.setAutoShapes(g.sent?.status==='failed' ? [{ orig:g.sent.uci.slice(0,2), dest:g.sent.uci.slice(2,4), brush:'red' }] : []);
+}
+// Where each piece may go. Castling also works by dropping the king on the rook, as on Lichess.
+function destsOf(ch){ const d = new Map(), add = (f,t) => { if (!d.has(f)) d.set(f, []); d.get(f).push(t); }; for (const m of ch.moves({ verbose:true })){ add(m.from, m.to); if (m.flags.includes('k')) add(m.from, 'h'+m.to[1]); if (m.flags.includes('q')) add(m.from, 'a'+m.to[1]); } return d; }
 
 function renderMoves(ch){
   const h = ch.history(); const box = $('moves'); box.replaceChildren();
@@ -592,55 +821,99 @@ function renderMoves(ch){
   }
   box.scrollTop = box.scrollHeight;
 }
-function renderOffers(s){
-  const opp = G.color==='white' ? 'b' : 'w';
-  const draw = s[opp+'draw'], tb = s[opp+'takeback'];
-  const o = $('offer'); o.classList.toggle('hidden', G.over || !(draw || tb));
-  if (draw){ $('offerTxt').textContent='Your opponent offers a draw.'; G.offerKind='draw'; }
-  else if (tb){ $('offerTxt').textContent='Your opponent asks for a takeback.'; G.offerKind='takeback'; }
-  const mine = G.color==='white' ? 'w' : 'b';
+function renderOffers(){
+  const g = G, s = g?.state; if (!s) return;
+  const [mine, opp] = g.color==='white' ? ['w','b'] : ['b','w'], wait = g.claimAt ? Math.ceil((g.claimAt - Date.now())/1000) : 0;
+  g.offerKind = g.over ? null : s[opp+'draw'] ? 'draw' : s[opp+'takeback'] ? 'takeback' : g.claimAt ? 'claim' : null;
+  $('offer').classList.toggle('hidden', !g.offerKind);
+  const text = { draw:'Your opponent offers a draw.', takeback:'Your opponent asks for a takeback.', claim: wait > 0 ? `Your opponent left. You can claim victory in ${wait} s.` : 'Your opponent left. Claim victory?' }[g.offerKind] || '';
+  if ($('offerTxt').textContent!==text) $('offerTxt').textContent = text;
+  $('offerYes').classList.toggle('hidden', g.offerKind==='claim' && wait > 0); $('offerNo').classList.toggle('hidden', g.offerKind==='claim' && wait > 0);
   $('drawBtn').textContent = s[mine+'draw'] ? '½ Draw offered' : '½ Offer draw';
   $('tbBtn').textContent = s[mine+'takeback'] ? '↶ Takeback asked' : '↶ Takeback';
-  $('resignBtn').textContent = G.moves.length < 2 ? '✕ Abort' : '⚑ Resign';
+  if (Date.now()-resignArm > 3000) $('resignBtn').textContent = g.moves.length < 2 ? '✕ Abort' : '⚑ Resign';
 }
 function renderClocks(){
   if (!G) return;
   const topC = $('topPl').querySelector('.clock'), botC = $('botPl').querySelector('.clock');
-  const flip = G.orient !== G.color; // board flipped manually
   const topColor = (G.orient==='white') ? 'b' : 'w', botColor = topColor==='w' ? 'b' : 'w';
   if (!G.clock){ topC.textContent = botC.textContent = (G.full?.daysPerTurn ? 'corr.' : '∞'); topC.className = botC.className = 'clock'; return; }
   const turn = G.chess.turn();
   const ticking = !G.over && G.moves.length >= 2;
   const t = c => G.clock[c] - (ticking && turn===c ? performance.now()-G.clock.at : 0);
   for (const [el,c] of [[topC,topColor],[botC,botColor]]){ const v=t(c); el.textContent = fmt(v); el.className = 'clock' + (ticking && turn===c ? ' run' : '') + (v<20000 && !G.over ? ' low' : ''); }
+  // Time is up here, but Lichess has said nothing: make sure this page is not looking at an old state
+  if (ticking && t(turn) < -1500 && G.zeroAt!==G.moves.length){ G.zeroAt = G.moves.length; G.line?.again(); }
 }
 setInterval(renderClocks, 100);
+setInterval(() => { renderStatus(); if (G && !G.over) { renderNote(); if (G.claimAt) renderOffers(); } }, 250);
 
-function onUserMove(orig, dest){
-  if (!G || G.over) return;
-  const p = G.chess.get(orig);
-  if (p?.type==='p' && (dest[1]==='8' || dest[1]==='1')){ askPromotion(orig, dest); return; }
+// One line next to the board that says what the player has to know now: the connection, a move that did not arrive, a game elsewhere
+let noteNow = '';
+function renderNote(){
+  const g = G, box = $('note'), p = g?.sent, line = g?.line, bad = line && line.state!=='live' && Date.now()-line.since > 1000, wait = Math.ceil(pauseLeft()/1000);
+  let text = '', yes = '', no = '', link = false;
+  if (!g || g.over) ;
+  else if (g.odd) { text = `This board cannot play ${g.odd} correctly. Your game is running on Lichess.`; link = true; }
+  else if (g.lost) { text = 'This board lost track of the position, so it is switched off for this game.'; link = true; }
+  else if (g.gone) { text = 'Lichess does not know this game any more. It may have been aborted.'; link = true; }
+  else if (g.elsewhere) { text = 'This game is open in another tab.'; yes = 'Play here'; }
+  else if (p?.status==='failed') { text = `${p.san} was not sent. ${wait ? 'Lichess asked this page to pause.' : p.why}`; yes = wait ? `Send again in ${wait} s` : 'Send again'; no = 'Drop it'; link = !!wait; }
+  else if (wait && line?.state!=='live') { text = `Lichess asked this page to pause for ${wait} s. Your clock keeps running, so you may want to play on there.`; link = true; }
+  else if (p?.status==='checking') text = `Checking whether ${p.san} arrived…`;
+  else if (bad) { text = navigator.onLine ? 'Connection lost. Reconnecting… The board and clocks may be out of date.' : 'You are offline. The board and clocks may be out of date.'; yes = 'Try now'; }
+  else if (p && Date.now()-p.at > 1500) text = `Sending ${p.san}…`;
+  else if (g.next) { text = `Your game against ${g.next.who} has started.`; yes = 'Open it'; no = 'Stay here'; }
+  $('boardWrap').classList.toggle('stale', !!(g && !g.over && (bad || g.elsewhere || g.lost || g.odd || g.gone)));
+  const now = JSON.stringify([text, yes, no, link]); if (now===noteNow) return; noteNow = now;
+  box.classList.toggle('hidden', !text); if ($('noteTxt').textContent!==text) $('noteTxt').textContent = text;
+  for (const [el, t] of [[$('noteYes'), yes], [$('noteNo'), no]]){ el.classList.toggle('hidden', !t); el.textContent = t; }
+  $('noteYes').disabled = p?.status==='failed' && wait > 0; $('noteLink').classList.toggle('hidden', !link); if (g) $('noteLink').href = API+'/'+g.id;
+}
+$('noteYes').onclick = () => { const g = G; if (!g) return; if (g.elsewhere) openGame(g.id); else if (g.sent?.status==='failed') { const u = g.sent.uci; g.sent = null; sendMove(u); } else if (g.line?.state!=='live') g.line?.again(); else if (g.next) openGame(g.next.id); renderNote(); };
+$('noteNo').onclick = () => { if (!G) return; if (G.sent?.status==='failed') { G.sent = null; draw(); } else G.next = null; renderNote(); };
+
+function onUserMove(orig, dest, meta){
+  const g = G; if (!g || g.over || g.elsewhere || (g.sent && g.sent.status!=='failed') || toMove(g)!==g.color) return draw();
+  const p = g.chess.get(orig), r = g.chess.get(dest);
+  if (p?.type==='k' && r?.type==='r' && r.color===p.color) dest = (dest[0] > orig[0] ? 'g' : 'c') + dest[1];
+  if (p?.type==='p' && (dest[1]==='8' || dest[1]==='1')) return meta?.premove ? sendMove(orig+dest+'q') : askPromotion(orig, dest); // a premove becomes a queen, as on Lichess
   sendMove(orig+dest);
 }
 function askPromotion(orig, dest){
-  const box = $('promo'); box.replaceChildren(); box.classList.remove('hidden');
+  const box = $('promo'), color = G.color; box.replaceChildren(); box.classList.remove('hidden'); G.promo = true;
   for (const [r,name] of [['q','queen'],['r','rook'],['b','bishop'],['n','knight']]){
     const b = document.createElement('button'); b.title = name; b.setAttribute('aria-label', 'Promote to '+name);
-    const pc = document.createElement('piece'); pc.className = name+' '+G.color; pc.style.cssText='position:static;display:block;width:100%;height:100%;';
+    const pc = document.createElement('piece'); pc.className = name+' '+color; pc.style.cssText='position:static;display:block;width:100%;height:100%;';
     const wrap = document.createElement('div'); wrap.className='cg-wrap'; wrap.style.cssText='width:100%;height:100%;background:none'; wrap.append(pc); b.append(wrap);
-    b.onclick = () => { box.classList.add('hidden'); sendMove(orig+dest+r); };
+    b.onclick = () => { closePromo(); sendMove(orig+dest+r); };
     box.append(b);
   }
-  const cancel = document.createElement('button'); cancel.textContent='✕'; cancel.style.cssText='width:12%;background:#555;color:#fff'; cancel.onclick=()=>{ box.classList.add('hidden'); onState(G.state); }; box.append(cancel);
+  const cancel = document.createElement('button'); cancel.textContent='✕'; cancel.setAttribute('aria-label', 'Cancel'); cancel.style.cssText='width:12%;background:#555;color:#fff'; cancel.onclick=()=>{ closePromo(); draw(); }; box.append(cancel);
 }
+function closePromo(){ $('promo').classList.add('hidden'); if (G) G.promo = false; }
+
+// Sends one move, once. Lichess's own state decides whether it arrived; only the player can send it again.
 async function sendMove(uci){
-  const gid = G.id;
-  try { await post(`/api/board/game/${gid}/move/${uci}`); }
-  catch(e){ toast('Move rejected: '+e.message); if (G?.id===gid) onState(G.state); }
+  const g = G; if (!g || g.over || (g.sent && g.sent.status!=='failed')) return;
+  let san; try { san = playUci(new Chess(g.chess.fen()), uci).san; } catch { g.sent = null; return draw(); }
+  const p = g.sent = { uci, san, ply:g.moves.length, status:'sending', at:Date.now(), why:'' };
+  draw(); renderNote();
+  const current = () => G===g && g.sent===p;
+  try {
+    await post(`/api/board/game/${g.id}/move/${uci}`, undefined, { timeout:8000 });
+    setTimeout(() => { if (current()) { p.status = 'checking'; p.why = 'Lichess did not take it.'; g.line?.again(); } }, 3000); // accepted, yet the stream shows nothing: the stream is dead
+  } catch(e){
+    if (!current()) return; // the stream has shown the move already
+    p.why = e.kind==='refused' ? 'Lichess said: '+e.message : e.message;
+    if (e.kind==='pause') { notSent(p); draw(); } else { p.status = 'checking'; g.line?.again(); }
+    renderNote();
+  }
 }
+function notSent(p){ p.status = 'failed'; cg.cancelPremove(); beep(200,.2); }
 
 function endGame(s){
-  stopSeek();
+  stopSeek(); G.lock?.free(); G.line?.stop();
   $('acts').classList.add('hidden'); $('endActs').classList.remove('hidden'); $('offer').classList.add('hidden');
   const r = $('result'); r.classList.remove('hidden');
   const W = s.winner; let txt;
@@ -652,25 +925,29 @@ function endGame(s){
   beep(440,.25);
 }
 function addChat(user, text){ const p=document.createElement('p'); const b=document.createElement('b'); b.textContent=user+': '; p.append(b, document.createTextNode(text)); $('chatLog').append(p); $('chatLog').scrollTop=1e9; }
-function offerClaim(){ $('offerTxt').textContent='Opponent left. Claim victory?'; G.offerKind='claim'; $('offer').classList.remove('hidden'); }
 
 // game buttons
+async function act(path, done){
+  const g = G; if (!g || g.over) return false;
+  try { await post(`/api/board/game/${g.id}/${path}`); if (done) toast(done); return true; } catch(e){ toast('That did not reach the game: '+e.message, 6000); return false; }
+}
 let resignArm = 0;
 $('resignBtn').onclick = async () => {
   if (!G || G.over) return;
-  const abort = G.moves.length < 2;
-  if (!abort && Date.now() - resignArm > 3000){ resignArm = Date.now(); $('resignBtn').textContent = 'Click again to resign'; return; }
-  try { await post(`/api/board/game/${G.id}/${abort?'abort':'resign'}`); } catch(e){ toast(e.message); }
+  const abort = G.moves.length < 2, since = Date.now() - resignArm;
+  if (!abort && since < 400) return; // a double click is not a decision
+  if (!abort && since > 3000){ resignArm = Date.now(); $('resignBtn').textContent = 'Click again to resign'; setTimeout(renderOffers, 3050); return; }
+  resignArm = 0; await act(abort ? 'abort' : 'resign');
 };
-$('drawBtn').onclick = async () => { try { await post(`/api/board/game/${G.id}/draw/yes`); toast('Draw offered.'); } catch(e){ toast(e.message); } };
-$('tbBtn').onclick = async () => { try { await post(`/api/board/game/${G.id}/takeback/yes`); toast('Takeback requested.'); } catch(e){ toast(e.message); } };
-$('offerYes').onclick = async () => { const k=G.offerKind; try { await post(k==='claim' ? `/api/board/game/${G.id}/claim-victory` : `/api/board/game/${G.id}/${k}/yes`); } catch(e){ toast(e.message); } $('offer').classList.add('hidden'); };
-$('offerNo').onclick = async () => { const k=G.offerKind; if (k!=='claim') { try { await post(`/api/board/game/${G.id}/${k}/no`); } catch{} } $('offer').classList.add('hidden'); };
-$('flipBtn').onclick = () => { G.orient = G.orient==='white' ? 'black' : 'white'; cg.set({ orientation:G.orient }); const t=$('topPl'), b=$('botPl'); const tn=t.querySelector('.nm').cloneNode(true), bn=b.querySelector('.nm').cloneNode(true); t.querySelector('.nm').replaceWith(bn); b.querySelector('.nm').replaceWith(tn); renderClocks(); };
+$('drawBtn').onclick = () => act('draw/yes', G?.offerKind==='draw' ? '' : 'Draw offered.');
+$('tbBtn').onclick = () => act('takeback/yes', G?.offerKind==='takeback' ? '' : 'Takeback requested.');
+$('offerYes').onclick = async () => { const k=G?.offerKind; if (!k) return; $('offer').classList.add('hidden'); if (k==='claim') G.claimAt = null; if (!await act(k==='claim' ? 'claim-victory' : k+'/yes')) renderOffers(); };
+$('offerNo').onclick = async () => { const k=G?.offerKind; if (!k) return; $('offer').classList.add('hidden'); if (k==='claim') G.claimAt = null; else if (!await act(k+'/no')) renderOffers(); };
+$('flipBtn').onclick = () => { if (!G?.full) return; G.orient = G.orient==='white' ? 'black' : 'white'; cg.set({ orientation:G.orient }); renderPlayers(); renderClocks(); };
 $('backBtn').onclick = () => { show('lobby'); loadOngoing(); };
 $('againBtn').onclick = () => lastAi && playAi(lastAi);
-$('chatF').onsubmit = async e => { e.preventDefault(); const t=$('chatIn').value.trim(); if (!t||!G) return; $('chatIn').value=''; try { await post(`/api/board/game/${G.id}/chat`, { room:'player', text:t }); } catch(err){ toast('Chat failed: '+err.message); } };
-document.addEventListener('keydown', e => { if (e.key==='Escape') $('promo').classList.add('hidden'); });
+$('chatF').onsubmit = async e => { e.preventDefault(); const t=$('chatIn').value.trim(); if (!t||!G) return; $('chatIn').value=''; try { await post(`/api/board/game/${G.id}/chat`, { room:'player', text:t }); } catch(err){ $('chatIn').value = $('chatIn').value || t; toast('Chat failed: '+err.message); } };
+document.addEventListener('keydown', e => { if (e.key==='Escape' && G?.promo) { closePromo(); draw(); } });
 
 /* ---------- boot ---------- */
 (async () => {
@@ -824,11 +1101,11 @@ const PS = ls.get('lcPuzzleStats', { streak:0, solved:0 });
 let P = null, nextP = null;
 const pb = makeBoard($('pBoard'), { movable:{ free:false, showDests:true, events:{ after: pUserMove } } });
 async function fetchPuzzle(){
-  const t = lc.getToken(); const h = t ? { Authorization:'Bearer '+t } : {};
-  let r = await fetch(API+'/api/puzzle/next', { headers:h }).catch(()=>null);
-  if (!r || !r.ok) r = await fetch(API+'/api/puzzle/daily');
-  if (!r.ok) throw new Error('HTTP '+r.status);
-  return r.json();
+  // Signed in, Lichess leaves out puzzles already seen. A login from before this page asked for the puzzle permission is refused: then ask without it.
+  const read = r => { if (!r.ok) throw Object.assign(new Error('HTTP '+r.status), { kind:'refused', status:r.status }); return r.json(); };
+  const next = auth => lc.send('/api/puzzle/next', { auth, read });
+  if (!lc.getToken()) return next(null);
+  try { return await next(); } catch(e){ if (e.status===403 || e.status===401) return next(null); throw e; }
 }
 function pMsg(cls, title, text){ const m=$('pMsg'); m.className='banner '+cls; m.replaceChildren(); const b=document.createElement('b'); b.textContent=title; m.append(b); if (text) m.append(document.createTextNode(text)); }
 function pStats(){ $('pStreak').textContent=PS.streak; $('pSolved').textContent=PS.solved; ls.set('lcPuzzleStats', PS); }
