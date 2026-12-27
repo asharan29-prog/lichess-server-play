@@ -7,7 +7,7 @@
 <meta name="description" content="Play chess instantly: Stockfish, Lichess puzzles and Lichess TV with no account, plus online games through the Lichess Board API.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'sha256-cyF7Ox9tipREkaJsZppEYyDfSXHqwSjiJ+kH1/kNuWA=' 'sha256-Bm8F3Nn8DqgHyxWyhc6/K2Dgp8nJB3zoQ1jlTct+oqQ=' 'sha256-2V0gMtHtq1VRl3RFcgzNU89MkTvKZ+qiaIAQgplWgqE='; worker-src 'self' blob:; connect-src https://lichess.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'sha256-cyF7Ox9tipREkaJsZppEYyDfSXHqwSjiJ+kH1/kNuWA=' 'sha256-a9O3Cm/RF7VSlfS641NsZ1363puAJS5p90a5bURqze8=' 'sha256-j9vqffKqF2xt3DYQovKzwfTbKIJt18MESly9nxI4RBE='; worker-src 'self' blob:; connect-src https://lichess.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <script>
 // Load board styles from this site; fall back to the CDN when opened as a local file.
@@ -317,7 +317,7 @@ function show(view){
 }
 const onlineTab = () => document.querySelector('#tabs button.on')?.dataset.tab === 'online';
 const liveGame = () => !!G && !G.over && G.fast && !G.elsewhere; // a game with a running clock
-window.lc = { Chessground, Chess, show, toast, getToken: () => token, send: (...a) => send(...a), pauseLeft: () => pauseLeft(), liveGame,
+window.lc = { Chessground, Chess, show, toast, getToken: () => token, send: (...a) => send(...a), line: (path, o) => new Line(path, o), liveGame,
   goOnline(){ show(token ? (G && !G.over ? 'game' : 'lobby') : 'login'); if (token) loadOngoing(); } };
 lcReadyResolve(window.lc);
 
@@ -362,31 +362,35 @@ async function readLines(r, onLine, heard = () => {}){
   const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
   for(;;){
     const { value, done } = await reader.read(); if (done) return;
-    heard(); buf += dec.decode(value, { stream:true });
+    const text = dec.decode(value, { stream:true }); heard(text); buf += text;
     let i; while ((i = buf.indexOf('\n')) >= 0){ const line = buf.slice(0,i).trim(); buf = buf.slice(i+1); if (line) { try { onLine(JSON.parse(line)); } catch(e){ console.error(e); } } }
   }
 }
 
 /* ---------- streams that stay connected ---------- */
-// Lichess sends at least an empty line every 7 seconds. Much longer silence means the connection is dead, even if the browser has not noticed.
+// Lichess sends an empty line every 7 seconds. Much longer silence means the connection is dead, even if the browser has not noticed.
+// That is documented for the event stream only, so a stream that never sent an empty line gets more and more patience.
 const SILENCE = 16_000;
 const lines = new Set();
 class Line {
   // onMessage(json), onChange(state), onClose(error or null when Lichess ended it): true = finished for good, a number = wait that long
-  constructor(path, o){ Object.assign(this, { path, max:8000, state:'connecting', since:Date.now(), tries:0, heardAt:0, askedAt:0 }, o); lines.add(this); this.connect(); }
+  constructor(path, o){ Object.assign(this, { path, max:8000, silence:SILENCE, beats:false, state:'connecting', since:Date.now(), tries:0, heardAt:0, askedAt:0 }, o); lines.add(this); this.connect(); }
   set(state){ if (state!==this.state){ if ((state==='live') !== (this.state==='live')) this.since = Date.now(); this.state = state; } this.onChange?.(state); }
   stop(){ this.stopped = true; lines.delete(this); clearTimeout(this.timer); this.ctl?.abort(); }
   again(){ if (!this.stopped){ this.tries = 0; this.connect(); } }
   // Something happened that may have cut the connection (sleep, network change, tab in front again)
-  check(){ const now = Date.now(); if (this.stopped || now-this.askedAt < 1000 || (this.state==='live' && now-this.heardAt < 9000)) return; this.again(); }
+  check(){ const now = Date.now(); if (this.stopped || now-this.askedAt < 1000 || (this.state==='live' && now-this.heardAt < (this.beats ? 9000 : this.silence))) return; this.again(); }
   async connect(){
     clearTimeout(this.timer); this.ctl?.abort();
     const ctl = this.ctl = new AbortController(), mine = () => this.ctl===ctl && !this.stopped;
     if (pauseLeft()){ this.set('paused'); this.timer = setTimeout(() => this.connect(), pauseLeft() + 200 + Math.random()*800); return; }
     this.askedAt = Date.now(); let why = null, quiet = 0, opened = 0;
-    const heard = () => { this.heardAt = Date.now(); clearTimeout(quiet); quiet = setTimeout(() => ctl.abort(), SILENCE); };
+    const heard = text => {
+      if (text && !text.trim() && !this.beats) { this.beats = true; this.silence = Math.min(this.silence, SILENCE); }
+      this.heardAt = Date.now(); clearTimeout(quiet); quiet = setTimeout(() => { if (!this.beats) this.silence = Math.min(this.silence*2, 240_000); ctl.abort(); }, this.silence);
+    };
     try {
-      const r = await send(this.path, {}, ctl); if (!r.ok) await readJson(r);
+      const r = await send(this.path, { auth:this.auth }, ctl); if (!r.ok) await readJson(r);
       if (!mine()) return;
       opened = Date.now(); heard(); this.set('live');
       await readLines(r, m => { if (mine()) this.onMessage(m); }, heard);
@@ -701,7 +705,7 @@ $('chGo').onclick = async () => {
 const cg = Chessground($('board'), {
   animation:{ duration:180 }, highlight:{ lastMove:true, check:true },
   movable:{ free:false, showDests:true, events:{ after: onUserMove } },
-  premovable:{ enabled:true, events:{ set(){ if (G) G.premoveAt = G.shown + 1; } } }, draggable:{ showGhost:true }, coordinates:true
+  premovable:{ enabled:true }, draggable:{ showGhost:true }, coordinates:true
 });
 // Redraw only when the board's width really changes, once per frame (avoids ResizeObserver loop errors)
 let lastW = 0, rzPending = false;
@@ -775,7 +779,7 @@ const plain = m => m.from + m.to + (m.promotion || '');
 
 // `full`: first message of a connection, so it is the true state right now and settles whether a doubtful move arrived
 function onState(s, full){
-  const g = G, moves = s.moves ? s.moves.split(' ') : [], before = g.moves, longer = before.every((m,i) => m===moves[i]);
+  const g = G, moves = s.moves ? s.moves.split(' ') : [], before = g.moves, seen = g.shown, longer = before.every((m,i) => m===moves[i]);
   if (!full && !longer && moves.length < before.length && !(g.state?.wtakeback || g.state?.btakeback)) return g.line.again(); // an old message: ask for the current state
   if (!longer || !g.state){ g.chess = new Chess(g.initialFen==='startpos' ? undefined : g.initialFen); g.uci = []; }
   try { for (const u of moves.slice(g.uci.length)) g.uci.push(plain(playUci(g.chess, u))); }
@@ -794,7 +798,8 @@ function onState(s, full){
   draw(); renderMoves(g.chess); renderOffers(); renderClocks(); renderNote();
   if (g.over) return endGame(s);
   // Play the premove only in the position it was made for: right after the opponent's answer
-  if (toMove(g)===g.color && !g.sent){ if (moves.length===g.premoveAt) setTimeout(() => { if (G===g && !g.sent && g.moves.length===g.premoveAt) cg.playPremove(); }, 0); else if (!first) cg.cancelPremove(); }
+  if (grown > 0 && moves.length===seen+1 && toMove(g)===g.color) setTimeout(() => { if (G===g && !g.sent && g.moves===moves) cg.playPremove(); }, 0);
+  else if (moves.length > seen) cg.cancelPremove();
 }
 const toMove = g => g.chess.turn()==='w' ? 'white' : 'black';
 function draw(){
@@ -1157,7 +1162,7 @@ $('pNext').onclick = pLoad;
 pStats();
 
 /* ---------- Lichess TV ---------- */
-let tvCtl = null, T = null;
+let tvLine = null, T = null;
 const tb = makeBoard($('tBoard'), { viewOnly:true });
 function tName(el, p){ const n=el.querySelector('.nm'); n.textContent = p ? ((p.user?.title ? p.user.title+' ' : '') + (p.user?.name || (p.ai ? 'Stockfish level '+p.ai : 'Anonymous'))) : '…'; if (p?.rating){ const s=document.createElement('small'); s.textContent=p.rating; n.append(s); } }
 function tClocks(){
@@ -1165,17 +1170,10 @@ function tClocks(){
   for (const c of ['white','black']){ const k = el(c).querySelector('.clock'); const v = T.clock[c] - (run===c ? performance.now()-T.at : 0); k.textContent = fmt(v); k.className = 'clock' + (run===c ? ' run' : ''); }
 }
 setInterval(tClocks, 200);
-async function startTv(){
-  tvCtl?.abort(); const ctl = tvCtl = new AbortController(); const chan = $('tChan').value;
-  $('tMsg').textContent = 'Connecting…';
-  try {
-    const r = await fetch(API + (chan ? `/api/tv/${chan}/feed` : '/api/tv/feed'), { signal: ctl.signal });
-    if (!r.ok) throw new Error('HTTP '+r.status);
-    const reader = r.body.getReader(), dec = new TextDecoder(); let buf='';
-    for(;;){ const {value, done} = await reader.read(); if (done) break; buf += dec.decode(value, {stream:true}); let i;
-      while ((i = buf.indexOf('\n')) >= 0){ const line = buf.slice(0,i).trim(); buf = buf.slice(i+1); if (line) try { onTv(JSON.parse(line)); } catch(e){ console.error(e); } } }
-  } catch(e){ if (ctl.signal.aborted) return; $('tMsg').textContent = 'Connection lost. Reconnecting…'; }
-  if (!ctl.signal.aborted && !$('tv').classList.contains('hidden')) setTimeout(()=>{ if (tvCtl===ctl) startTv(); }, 2000);
+function startTv(){
+  tvLine?.stop(); const chan = $('tChan').value; $('tMsg').textContent = 'Connecting…';
+  tvLine = lc.line(chan ? `/api/tv/${chan}/feed` : '/api/tv/feed', { auth:null, max:30_000, silence:120_000, onMessage:onTv,
+    onChange(state){ if (state==='lost') $('tMsg').textContent = 'Connection lost. Reconnecting…'; if (state==='paused') $('tMsg').textContent = 'Lichess asked this page to pause. TV comes back by itself.'; } });
 }
 function onTv(m){
   const d = m.d;
@@ -1200,7 +1198,7 @@ $('tChan').onchange = startTv;
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.tab; if (t==='online') lc.goOnline(); else lc.show(t); };
 window.addEventListener('lc-view', e => {
   const v = e.detail;
-  if (v === 'tv') { if (!tvCtl || tvCtl.signal.aborted) startTv(); } else if (tvCtl) { tvCtl.abort(); tvCtl = null; }
+  if (v === 'tv') { if (!tvLine) startTv(); } else if (tvLine) { tvLine.stop(); tvLine = null; }
   if (v === 'puzzle' && !P) pLoad();
   if (v === 'local') lEngineMove();
 });
